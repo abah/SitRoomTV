@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import NewsApp from "@/components/NewsApp";
 import BrandMark from "@/components/BrandMark";
+import BootLoading from "@/components/BootLoading";
 import SiteNav from "@/components/SiteNav";
 import { usePath } from "@/hooks/usePath";
 import { PAGES } from "@/lib/pages";
@@ -69,20 +70,7 @@ export default function App() {
   }
 
   if (loading || !data) {
-    return (
-      <div className="boot-loading">
-        <div className="brand">
-          <BrandMark />
-          <span className="brand__name">SOROT</span>
-        </div>
-        <SiteNav active={path} onNavigate={navigate} />
-        <p>
-          {page.mode === "keuangan"
-            ? "Mengambil headline keuangan & pasar modal…"
-            : "Mengambil headline dari media Indonesia…"}
-        </p>
-      </div>
-    );
+    return <BootLoading mode={page.mode} />;
   }
 
   return <NewsApp page={page} initialData={data} onNavigate={navigate} />;
