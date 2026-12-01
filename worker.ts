@@ -4,8 +4,20 @@ const ALLOWED_SUFFIXES = [
   "beritasatumedia.com",
   "rctiplus.id",
   "cnnindonesia.com",
+  "cnbcindonesia.com",
   "medcom.id",
   "tvri.go.id",
+  "rtv.co.id",
+  "getaj.net",
+  "akamaized.net",
+  "france24.com",
+  "bloomberg.com",
+  "trt.com.tr",
+  "cgtn.com",
+  "cbsnews.com",
+  "foxweather.com",
+  "cloudfront.net",
+  "fastly.net",
 ];
 
 const INEWS_EMBED = "https://embed.rctiplus.com/live/inews/inewsid";
@@ -109,6 +121,12 @@ function refererFor(target: URL): string {
     return "https://www.cnnindonesia.com/tv/embed?ref=transmedia";
   }
   if (
+    target.hostname === "cnbcindonesia.com" ||
+    target.hostname.endsWith(".cnbcindonesia.com")
+  ) {
+    return "https://www.cnbcindonesia.com/embed/tv?ref=transmedia";
+  }
+  if (
     target.hostname === "medcom.id" ||
     target.hostname.endsWith(".medcom.id")
   ) {
@@ -119,6 +137,12 @@ function refererFor(target: URL): string {
     target.hostname.endsWith(".tvri.go.id")
   ) {
     return "https://www.tvrinews.com/live";
+  }
+  if (
+    target.hostname === "rtv.co.id" ||
+    target.hostname.endsWith(".rtv.co.id")
+  ) {
+    return "https://www.rtv.co.id/live";
   }
   try {
     return `${target.origin}/`;

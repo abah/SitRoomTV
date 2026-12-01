@@ -8,8 +8,20 @@ const ALLOWED_SUFFIXES = [
   "beritasatumedia.com",
   "rctiplus.id",
   "cnnindonesia.com",
+  "cnbcindonesia.com",
   "medcom.id",
   "tvri.go.id",
+  "rtv.co.id",
+  "getaj.net",
+  "akamaized.net",
+  "france24.com",
+  "bloomberg.com",
+  "trt.com.tr",
+  "cgtn.com",
+  "cbsnews.com",
+  "foxweather.com",
+  "cloudfront.net",
+  "fastly.net",
 ];
 
 const INEWS_EMBED = "https://embed.rctiplus.com/live/inews/inewsid";
@@ -68,8 +80,12 @@ function refererFor(hostname: string): string {
   if (hostname.includes("cnnindonesia")) {
     return "https://www.cnnindonesia.com/tv/embed?ref=transmedia";
   }
+  if (hostname.includes("cnbcindonesia")) {
+    return "https://www.cnbcindonesia.com/embed/tv?ref=transmedia";
+  }
   if (hostname.includes("medcom")) return "https://www.metrotvnews.com/live";
   if (hostname.includes("tvri")) return "https://www.tvrinews.com/live";
+  if (hostname.includes("rtv")) return "https://www.rtv.co.id/live";
   return `https://${hostname}/`;
 }
 
