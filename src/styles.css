@@ -436,8 +436,61 @@ body {
   background: var(--sr-card-hover);
 }
 
-.sr-tv-select {
+.sr-tv-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
   width: 100%;
+}
+
+.sr-tv-pick.mini {
+  flex: 1;
+  min-width: 0;
+}
+
+.sr-tv-search {
+  width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--sr-line);
+  background: rgba(2, 12, 24, 0.72);
+  color: var(--sr-text);
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.sr-tv-search.mini {
+  padding: 4px 8px;
+  font-size: 11px;
+  border-radius: 6px;
+}
+
+.sr-tv-search-meta {
+  color: var(--sr-muted);
+  font-size: 10.5px;
+}
+
+.sr-denflix-status {
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  text-align: center;
+  min-height: 40vh;
+  padding: 24px;
+}
+
+.sr-denflix-status h3 {
+  margin: 0;
+}
+
+.sr-denflix-status p {
+  margin: 0;
+  color: var(--sr-muted);
+}
+
+.sr-tv-select {  width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--sr-line);
   border-radius: 8px;
@@ -466,8 +519,14 @@ body {
   flex-shrink: 1;
 }
 
+.sr-tv-wall-pick .sr-tv-pick.mini {
+  flex: 1;
+  min-width: 0;
+}
+
 .sr-tv-wall-pick .sr-tv-select-mini {
   max-width: none;
+  width: 100%;
   flex: 1;
   min-width: 0;
 }
@@ -659,6 +718,7 @@ body {
   border-color: rgba(34, 211, 238, 0.45);
 }
 
+.sr-tv-menu .sr-tv-pick,
 .sr-tv-menu .sr-tv-select,
 .sr-tv-menu .sr-tv-url {
   background: rgba(2, 6, 23, 0.72);

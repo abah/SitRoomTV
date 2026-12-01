@@ -90,6 +90,7 @@ export default function TvLiveWall({
   defaultIds,
   storageKey = "sitroom-tv-slots",
   urlStorageKey = "sitroom-tv-slot-urls",
+  searchable = false,
 }: {
   title?: string;
   subtitle?: string;
@@ -101,6 +102,8 @@ export default function TvLiveWall({
   defaultIds?: string[];
   storageKey?: string;
   urlStorageKey?: string;
+  /** Filter input untuk katalog besar (Denflix ribuan channel). */
+  searchable?: boolean;
 }) {
   const wallFsRef = useRef<HTMLDivElement>(null);
   const slotCount = Math.max(
@@ -137,6 +140,7 @@ export default function TvLiveWall({
   const [wallOpen, setWallOpen] = useState(false);
   const [wallFs, setWallFs] = useState(false);
   const [menuSlot, setMenuSlot] = useState<number | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
 
   const resolveOption = (id: string): TvStreamOption => {
     if (id === CUSTOM_STREAM_ID) {
@@ -237,7 +241,10 @@ export default function TvLiveWall({
   }, [pageCount]);
 
   useEffect(() => {
-    if (menuSlot == null) return;
+    if (menuSlot == null) {
+      setCatalogQuery("");
+      return;
+    }
     const onPointer = (e: PointerEvent) => {
       const target = e.target as Element | null;
       if (!target?.closest?.(".sr-tv-player.menu-open")) {
@@ -312,20 +319,74 @@ export default function TvLiveWall({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallOpen]);
 
-  const streamSelect = (slot: number, mini = false) => (
-    <select
-      className={`sr-tv-select${mini ? " sr-tv-select-mini" : ""}`}
-      value={selected[slot]}
-      onChange={(e) => setSlotStream(slot, e.target.value, !mini)}
-    >
-      <option value={CUSTOM_STREAM_ID}>URL manual</option>
-      {catalog.map((o) => (
-        <option key={o.id} value={o.id}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  );
+  const filteredCatalog = (() => {
+    if (!searchable) return catalog;
+    const q = catalogQuery.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter((o) => {
+      const hay = `${o.label} ${o.group ?? ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  })();
+
+  const streamSelect = (slot: number, mini = false) => {
+    const currentId = selected[slot];
+    const current = resolveOption(currentId);
+    const limit = searchable
+      ? catalogQuery.trim()
+        ? 400
+        : 250
+      : catalog.length;
+    let options = filteredCatalog.slice(0, limit);
+    if (
+      currentId !== CUSTOM_STREAM_ID &&
+      !options.some((o) => o.id === currentId)
+    ) {
+      options = [current, ...options];
+    }
+
+    return (
+      <div className={`sr-tv-pick${mini ? " mini" : ""}`}>
+        {searchable && (
+          <input
+            className={`sr-tv-search${mini ? " mini" : ""}`}
+            type="search"
+            value={catalogQuery}
+            onChange={(e) => setCatalogQuery(e.target.value)}
+            placeholder={
+              mini
+                ? "Cari channel…"
+                : `Cari di ${catalog.length.toLocaleString("id-ID")} channel…`
+            }
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+        <select
+          className={`sr-tv-select${mini ? " sr-tv-select-mini" : ""}`}
+          value={currentId}
+          onChange={(e) => setSlotStream(slot, e.target.value, !mini)}
+        >
+          <option value={CUSTOM_STREAM_ID}>URL manual</option>
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {mini
+                ? o.label
+                : o.group
+                  ? `${o.label} · ${o.group}`
+                  : o.label}
+            </option>
+          ))}
+        </select>
+        {searchable && !mini && (
+          <small className="sr-tv-search-meta">
+            {filteredCatalog.length.toLocaleString("id-ID")} cocok
+            {catalogQuery.trim() ? ` · filter “${catalogQuery.trim()}”` : ""}
+          </small>
+        )}
+      </div>
+    );
+  };
 
   const urlInput = (slot: number) => (
     <form
@@ -494,7 +555,8 @@ export default function TvLiveWall({
                   {urlInput(slot)}
                   <div className="sr-tv-menu-foot">
                     <small>
-                      {catalog.length} opsi · tempel URL jika perlu
+                      {catalog.length.toLocaleString("id-ID")} opsi · tempel URL
+                      jika perlu
                     </small>
                     <a
                       className="sr-tv-open"

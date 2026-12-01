@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import { Radio } from "lucide-react";
 import TvLiveWall from "./TvLiveWall";
 import {
-  DENFLIX_STREAM_CATALOG,
+  DENFLIX_SOURCE_PAGE,
   denflixDefaultSlotIds,
+  loadDenflixCatalog,
+  type DenflixChannel,
 } from "./denflixStreams";
 import "./styles.css";
 
@@ -48,14 +50,51 @@ function currentView(): AppView {
   return "sitroom-8";
 }
 
+function formatCount(n: number): string {
+  return n.toLocaleString("id-ID");
+}
+
 function App() {
   const [view, setView] = useState<AppView>(currentView);
+  const [denflixCatalog, setDenflixCatalog] = useState<DenflixChannel[]>([]);
+  const [denflixStatus, setDenflixStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const [denflixError, setDenflixError] = useState("");
 
   useEffect(() => {
     const sync = () => setView(currentView());
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);
+
+  useEffect(() => {
+    if (view !== "denflix") return;
+    if (denflixCatalog.length > 0) {
+      setDenflixStatus("ready");
+      return;
+    }
+    let cancelled = false;
+    setDenflixStatus("loading");
+    setDenflixError("");
+    void loadDenflixCatalog()
+      .then((list) => {
+        if (cancelled) return;
+        setDenflixCatalog(list);
+        setDenflixStatus(list.length ? "ready" : "error");
+        if (!list.length) setDenflixError("Playlist Denflix kosong");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setDenflixStatus("error");
+        setDenflixError(
+          err instanceof Error ? err.message : "Gagal memuat katalog Denflix",
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [view, denflixCatalog.length]);
 
   const go = (to: string, next: AppView) => {
     window.history.pushState({}, "", to);
@@ -64,7 +103,7 @@ function App() {
 
   const isDenflix = view === "denflix";
   const pageSize: 4 | 8 = view === "sitroom-4" ? 4 : 8;
-  const denflixSlots = Math.max(8, DENFLIX_STREAM_CATALOG.length);
+  const denflixCount = denflixCatalog.length;
 
   return (
     <div className="situroom-app">
@@ -75,7 +114,13 @@ function App() {
             <h1>{isDenflix ? "SitRoom · Denflix" : "SitRoom TV"}</h1>
             <p>
               {isDenflix
-                ? `${DENFLIX_STREAM_CATALOG.length} kanal dari denflix.net/tv`
+                ? denflixStatus === "ready"
+                  ? `${formatCount(denflixCount)} kanal dari denflix.net/tv`
+                  : denflixStatus === "loading"
+                    ? "Memuat katalog Denflix…"
+                    : denflixStatus === "error"
+                      ? "Katalog Denflix gagal dimuat"
+                      : "Katalog Denflix"
                 : `Situation Room · Monitoring ${pageSize} kanal live`}
             </p>
           </div>
@@ -122,17 +167,39 @@ function App() {
 
       <main className="sr-app-main">
         {isDenflix ? (
-          <TvLiveWall
-            key="denflix"
-            pageSize={8}
-            slotCount={denflixSlots}
-            catalog={DENFLIX_STREAM_CATALOG}
-            defaultIds={denflixDefaultSlotIds(denflixSlots)}
-            storageKey="sitroom-denflix-slots"
-            urlStorageKey="sitroom-denflix-slot-urls"
-            title="Denflix TV Live"
-            subtitle={`${DENFLIX_STREAM_CATALOG.length} channel · geser halaman · sumber denflix.net/tv`}
-          />
+          denflixStatus === "ready" && denflixCount > 0 ? (
+            <TvLiveWall
+              key={`denflix-${denflixCount}`}
+              pageSize={8}
+              slotCount={8}
+              catalog={denflixCatalog}
+              defaultIds={denflixDefaultSlotIds(denflixCatalog, 8)}
+              storageKey="sitroom-denflix-slots-v2"
+              urlStorageKey="sitroom-denflix-slot-urls-v2"
+              title="Denflix TV Live"
+              subtitle={`${formatCount(denflixCount)} channel · cari di menu layar · sumber ${DENFLIX_SOURCE_PAGE.replace("https://", "")}`}
+              searchable
+            />
+          ) : (
+            <div className="card sr-tv-slot sr-denflix-status">
+              <h3>Denflix TV Live</h3>
+              {denflixStatus === "loading" || denflixStatus === "idle" ? (
+                <p>Memuat {formatCount(4000)}+ channel dari playlist Denflix…</p>
+              ) : (
+                <>
+                  <p>Gagal memuat katalog.</p>
+                  <small>{denflixError}</small>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => setDenflixStatus("idle")}
+                  >
+                    Coba lagi
+                  </button>
+                </>
+              )}
+            </div>
+          )
         ) : (
           <TvLiveWall
             key={pageSize}
