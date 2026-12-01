@@ -6,8 +6,10 @@ import {
   ExternalLink,
   Maximize2,
   Minimize2,
+  Pause,
   Play,
   RefreshCw,
+  Settings2,
   Tv,
   X,
 } from "lucide-react";
@@ -104,6 +106,7 @@ export default function TvLiveWall({
   const [enlarged, setEnlarged] = useState<number | null>(null);
   const [wallOpen, setWallOpen] = useState(false);
   const [wallFs, setWallFs] = useState(false);
+  const [menuSlot, setMenuSlot] = useState<number | null>(null);
 
   const pageCount = Math.max(1, Math.ceil(slotCount / pageSize));
   const safePage = Math.min(page, pageCount - 1);
@@ -188,6 +191,25 @@ export default function TvLiveWall({
   useEffect(() => {
     setPage((n) => Math.min(n, Math.max(0, pageCount - 1)));
   }, [pageCount]);
+
+  useEffect(() => {
+    if (menuSlot == null) return;
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest?.(".sr-tv-player.menu-open")) {
+        setMenuSlot(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuSlot(null);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuSlot]);
 
   const enlargedOpt = enlarged != null ? optionFor(enlarged) : null;
 
@@ -293,81 +315,32 @@ export default function TvLiveWall({
   const renderPlayer = (slot: number, mode: "grid" | "wall" | "single") => {
     const opt = optionFor(slot);
     const isPlaying = playing[slot] || mode === "wall" || mode === "single";
+    const menuOpen = mode === "grid" && menuSlot === slot;
 
     return (
       <div
         key={`${mode}-${slot}`}
-        className={`sr-tv-player${mode === "wall" ? " wall" : ""}`}
+        className={`sr-tv-player${mode === "wall" ? " wall" : ""}${
+          menuOpen ? " menu-open" : ""
+        }`}
       >
-        {mode !== "single" && (
+        {mode === "wall" && (
           <div className="sr-tv-player-head">
             <div>
               <small>Layar {slot + 1}</small>
             </div>
-            {mode === "grid" && (
-              <div className="sr-tv-player-actions">
-                <button
-                  className="btn small"
-                  type="button"
-                  onClick={() =>
-                    setPlaying((p) => {
-                      const next = [...p];
-                      next[slot] = !next[slot];
-                      return next;
-                    })
-                  }
-                >
-                  {playing[slot] ? "Pause" : "Putar"}
-                </button>
-                <button
-                  className="btn small"
-                  type="button"
-                  title="Coba link berikutnya"
-                  onClick={() => tryNextLink(slot)}
-                >
-                  <RefreshCw size={13} />
-                </button>
-                <button
-                  className="btn small"
-                  type="button"
-                  onClick={() => {
-                    setPlaying((p) => {
-                      const next = [...p];
-                      next[slot] = true;
-                      return next;
-                    });
-                    setEnlarged(slot);
-                  }}
-                  title="Perbesar"
-                >
-                  <Expand size={13} />
-                </button>
-              </div>
-            )}
-            {mode === "wall" && (
-              <div className="sr-tv-wall-pick">
-                {streamSelect(slot, true)}
-                <button
-                  className="btn small"
-                  type="button"
-                  title="Coba link berikutnya"
-                  onClick={() => tryNextLink(slot)}
-                >
-                  <RefreshCw size={12} />
-                </button>
-              </div>
-            )}
+            <div className="sr-tv-wall-pick">
+              {streamSelect(slot, true)}
+              <button
+                className="btn small"
+                type="button"
+                title="Coba link berikutnya"
+                onClick={() => tryNextLink(slot)}
+              >
+                <RefreshCw size={12} />
+              </button>
+            </div>
           </div>
-        )}
-        {mode === "grid" && (
-          <>
-            {streamSelect(slot)}
-            {urlInput(slot)}
-            <small className="sr-tv-option-hint">
-              Pilih stasiun atau tempel URL · {TV_STREAM_CATALOG.length} opsi · ↻
-              ganti link
-            </small>
-          </>
         )}
         <div className="sr-tv-frame">
           {isPlaying ? (
@@ -406,17 +379,93 @@ export default function TvLiveWall({
               <small>Klik untuk putar live</small>
             </button>
           )}
+
+          {mode === "grid" && (
+            <>
+              <div className="sr-tv-chrome">
+                <div className="sr-tv-badge">
+                  <small>Layar {slot + 1}</small>
+                  <b>{opt.label}</b>
+                </div>
+                <button
+                  type="button"
+                  className={`sr-tv-menu-btn${menuOpen ? " active" : ""}`}
+                  title={menuOpen ? "Tutup menu" : "Buka menu"}
+                  aria-expanded={menuOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMenuSlot((cur) => (cur === slot ? null : slot));
+                  }}
+                >
+                  {menuOpen ? <X size={14} /> : <Settings2 size={14} />}
+                </button>
+              </div>
+
+              {menuOpen && (
+                <div
+                  className="sr-tv-menu"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="sr-tv-menu-actions">
+                    <button
+                      className="btn small"
+                      type="button"
+                      onClick={() =>
+                        setPlaying((p) => {
+                          const next = [...p];
+                          next[slot] = !next[slot];
+                          return next;
+                        })
+                      }
+                    >
+                      {playing[slot] ? <Pause size={13} /> : <Play size={13} />}
+                      {playing[slot] ? "Pause" : "Putar"}
+                    </button>
+                    <button
+                      className="btn small"
+                      type="button"
+                      title="Coba link berikutnya"
+                      onClick={() => tryNextLink(slot)}
+                    >
+                      <RefreshCw size={13} /> Link lain
+                    </button>
+                    <button
+                      className="btn small"
+                      type="button"
+                      onClick={() => {
+                        setPlaying((p) => {
+                          const next = [...p];
+                          next[slot] = true;
+                          return next;
+                        });
+                        setMenuSlot(null);
+                        setEnlarged(slot);
+                      }}
+                      title="Perbesar"
+                    >
+                      <Expand size={13} /> Perbesar
+                    </button>
+                  </div>
+                  {streamSelect(slot)}
+                  {urlInput(slot)}
+                  <div className="sr-tv-menu-foot">
+                    <small>
+                      {TV_STREAM_CATALOG.length} opsi · tempel URL jika perlu
+                    </small>
+                    <a
+                      className="sr-tv-open"
+                      href={watchUrl(opt)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink size={12} /> {openSourceLabel(opt)}
+                    </a>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
-        {mode === "grid" && (
-          <a
-            className="sr-tv-open"
-            href={watchUrl(opt)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <ExternalLink size={12} /> {openSourceLabel(opt)}
-          </a>
-        )}
       </div>
     );
   };
