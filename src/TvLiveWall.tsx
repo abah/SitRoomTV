@@ -475,10 +475,10 @@ export default function TvLiveWall({
       <div className={`card sr-tv-slot ${className}`.trim()}>
         <div className="sr-feed-head">
           <h3>
-            <Tv size={16} /> {title}
+            <Tv size={16} /> <span className="sr-tv-title-text">{title}</span>
           </h3>
           <div className="sr-tv-head-actions">
-            <small>{resolvedSubtitle}</small>
+            <small className="sr-tv-subtitle">{resolvedSubtitle}</small>
             {headerActions}
             {pageCount > 1 && (
               <div className="sr-tv-pager">
@@ -487,8 +487,10 @@ export default function TvLiveWall({
                   className="btn small"
                   disabled={safePage <= 0}
                   onClick={() => setPage((n) => Math.max(0, n - 1))}
+                  aria-label="Halaman sebelumnya"
                 >
-                  <ChevronLeft size={14} /> Prev
+                  <ChevronLeft size={14} />
+                  <span className="sr-btn-label">Prev</span>
                 </button>
                 <span>
                   {safePage + 1}/{pageCount}
@@ -498,8 +500,10 @@ export default function TvLiveWall({
                   className="btn small"
                   disabled={safePage >= pageCount - 1}
                   onClick={() => setPage((n) => Math.min(pageCount - 1, n + 1))}
+                  aria-label="Halaman berikutnya"
                 >
-                  Next <ChevronRight size={14} />
+                  <span className="sr-btn-label">Next</span>
+                  <ChevronRight size={14} />
                 </button>
               </div>
             )}
@@ -509,7 +513,8 @@ export default function TvLiveWall({
               onClick={() => playVisible(true)}
               title="Putar layar di halaman ini"
             >
-              <Play size={13} /> Putar semua
+              <Play size={13} />
+              <span className="sr-btn-label">Putar semua</span>
             </button>
             <button
               type="button"
@@ -517,7 +522,8 @@ export default function TvLiveWall({
               onClick={openWall}
               title={`Fullscreen ${countLabel}`}
             >
-              <Maximize2 size={13} /> Fullscreen {countLabel}
+              <Maximize2 size={13} />
+              <span className="sr-btn-label">Fullscreen</span>
             </button>
           </div>
         </div>
