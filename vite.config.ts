@@ -48,9 +48,12 @@ function isAllowedUrl(target: URL): boolean {
   return (
     isAllowedHost(target.hostname) ||
     path.includes(".m3u8") ||
+    path.includes(".mpd") ||
     path.endsWith(".ts") ||
     path.includes("/hls") ||
-    path.includes("/live")
+    path.includes("/live") ||
+    path.includes("/play/") ||
+    path.includes("/playlist")
   );
 }
 

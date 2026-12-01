@@ -90,11 +90,14 @@ function looksLikeMedia(target: URL): boolean {
   const path = `${target.pathname}${target.search}`.toLowerCase();
   return (
     path.includes(".m3u8") ||
+    path.includes(".mpd") ||
     path.endsWith(".ts") ||
     path.endsWith(".m4s") ||
     path.endsWith(".aac") ||
     path.includes("/hls") ||
-    path.includes("/live")
+    path.includes("/live") ||
+    path.includes("/play/") ||
+    path.includes("/playlist")
   );
 }
 

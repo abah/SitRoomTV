@@ -15,22 +15,17 @@ import {
 } from "lucide-react";
 import {
   CUSTOM_STREAM_ID,
-  TV_CATEGORIES,
   TV_STREAM_CATALOG,
   defaultSlotStreamIds,
   embedUrl,
   emptyPlayingSlots,
   isHlsOption,
-  nextCatalogOptionId,
   openSourceLabel,
-  optionById,
   parseManualUrl,
   watchUrl,
+  type TvStreamOption,
 } from "./tvStreams";
 import HlsPlayer from "./HlsPlayer";
-
-const SLOT_STORAGE_KEY = "sitroom-tv-slots";
-const SLOT_URL_KEY = "sitroom-tv-slot-urls";
 
 type FsElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
@@ -47,17 +42,20 @@ function isFsActive(el: Element | null): boolean {
   );
 }
 
-function loadSlotStreams(): string[] {
-  const defaults = defaultSlotStreamIds();
+function loadSlotStreams(
+  storageKey: string,
+  catalog: TvStreamOption[],
+  defaults: string[],
+): string[] {
   try {
-    const raw = localStorage.getItem(SLOT_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return defaults;
     return defaults.map((fallback, i) => {
       const id = parsed[i];
       if (id === CUSTOM_STREAM_ID) return CUSTOM_STREAM_ID;
-      return typeof id === "string" && TV_STREAM_CATALOG.some((o) => o.id === id)
+      return typeof id === "string" && catalog.some((o) => o.id === id)
         ? id
         : fallback;
     });
@@ -66,10 +64,10 @@ function loadSlotStreams(): string[] {
   }
 }
 
-function loadSlotUrls(): string[] {
-  const empty = Array.from({ length: TV_CATEGORIES.length }, () => "");
+function loadSlotUrls(storageKey: string, slotCount: number): string[] {
+  const empty = Array.from({ length: slotCount }, () => "");
   try {
-    const raw = localStorage.getItem(SLOT_URL_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return empty;
@@ -87,19 +85,51 @@ export default function TvLiveWall({
   pageSize = 8,
   headerActions,
   className = "",
+  catalog = TV_STREAM_CATALOG,
+  slotCount: slotCountProp,
+  defaultIds,
+  storageKey = "sitroom-tv-slots",
+  urlStorageKey = "sitroom-tv-slot-urls",
 }: {
   title?: string;
   subtitle?: string;
   pageSize?: 4 | 8;
   headerActions?: ReactNode;
   className?: string;
+  catalog?: TvStreamOption[];
+  slotCount?: number;
+  defaultIds?: string[];
+  storageKey?: string;
+  urlStorageKey?: string;
 }) {
   const wallFsRef = useRef<HTMLDivElement>(null);
-  const slotCount = TV_CATEGORIES.length;
+  const slotCount = Math.max(
+    1,
+    slotCountProp ?? Math.max(pageSize, defaultIds?.length ?? 8),
+  );
+  const resolvedDefaults = (
+    defaultIds?.slice(0, slotCount) ??
+    (catalog === TV_STREAM_CATALOG
+      ? defaultSlotStreamIds().slice(0, slotCount)
+      : catalog.slice(0, slotCount).map((s) => s.id))
+  ).slice();
+  while (resolvedDefaults.length < slotCount) {
+    resolvedDefaults.push(
+      catalog[resolvedDefaults.length % Math.max(catalog.length, 1)]?.id ??
+        CUSTOM_STREAM_ID,
+    );
+  }
+
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string[]>(loadSlotStreams);
-  const [customUrls, setCustomUrls] = useState<string[]>(loadSlotUrls);
-  const [urlDraft, setUrlDraft] = useState<string[]>(loadSlotUrls);
+  const [selected, setSelected] = useState<string[]>(() =>
+    loadSlotStreams(storageKey, catalog, resolvedDefaults),
+  );
+  const [customUrls, setCustomUrls] = useState<string[]>(() =>
+    loadSlotUrls(urlStorageKey, slotCount),
+  );
+  const [urlDraft, setUrlDraft] = useState<string[]>(() =>
+    loadSlotUrls(urlStorageKey, slotCount),
+  );
   const [playing, setPlaying] = useState<boolean[]>(() =>
     emptyPlayingSlots(slotCount),
   );
@@ -107,6 +137,20 @@ export default function TvLiveWall({
   const [wallOpen, setWallOpen] = useState(false);
   const [wallFs, setWallFs] = useState(false);
   const [menuSlot, setMenuSlot] = useState<number | null>(null);
+
+  const resolveOption = (id: string): TvStreamOption => {
+    if (id === CUSTOM_STREAM_ID) {
+      return { id: CUSTOM_STREAM_ID, label: "URL manual" };
+    }
+    return catalog.find((o) => o.id === id) ?? catalog[0] ?? TV_STREAM_CATALOG[0];
+  };
+
+  const nextCatalogId = (currentId: string): string => {
+    const list = catalog.filter((o) => o.id !== CUSTOM_STREAM_ID);
+    if (!list.length) return currentId;
+    const idx = list.findIndex((o) => o.id === currentId);
+    return list[(idx + 1) % list.length]?.id ?? list[0].id;
+  };
 
   const pageCount = Math.max(1, Math.ceil(slotCount / pageSize));
   const safePage = Math.min(page, pageCount - 1);
@@ -122,12 +166,12 @@ export default function TvLiveWall({
       : "8 layar · pilih stasiun bebas di tiap kotak");
 
   useEffect(() => {
-    localStorage.setItem(SLOT_STORAGE_KEY, JSON.stringify(selected));
-  }, [selected]);
+    localStorage.setItem(storageKey, JSON.stringify(selected));
+  }, [selected, storageKey]);
 
   useEffect(() => {
-    localStorage.setItem(SLOT_URL_KEY, JSON.stringify(customUrls));
-  }, [customUrls]);
+    localStorage.setItem(urlStorageKey, JSON.stringify(customUrls));
+  }, [customUrls, urlStorageKey]);
 
   const playVisible = (on = true) => {
     setPlaying((p) => {
@@ -139,9 +183,9 @@ export default function TvLiveWall({
 
   const optionFor = (slot: number) => {
     if (selected[slot] === CUSTOM_STREAM_ID) {
-      return parseManualUrl(customUrls[slot]) ?? optionById(CUSTOM_STREAM_ID);
+      return parseManualUrl(customUrls[slot]) ?? resolveOption(CUSTOM_STREAM_ID);
     }
-    return optionById(selected[slot]);
+    return resolveOption(selected[slot]);
   };
 
   const applyManualUrl = (slot: number, raw = urlDraft[slot]) => {
@@ -163,7 +207,7 @@ export default function TvLiveWall({
   const tryNextLink = (slot: number) => {
     setSelected((s) => {
       const next = [...s];
-      next[slot] = nextCatalogOptionId(s[slot]);
+      next[slot] = nextCatalogId(s[slot]);
       return next;
     });
     setPlaying((p) => {
@@ -275,7 +319,7 @@ export default function TvLiveWall({
       onChange={(e) => setSlotStream(slot, e.target.value, !mini)}
     >
       <option value={CUSTOM_STREAM_ID}>URL manual</option>
-      {TV_STREAM_CATALOG.map((o) => (
+      {catalog.map((o) => (
         <option key={o.id} value={o.id}>
           {o.label}
         </option>
@@ -450,7 +494,7 @@ export default function TvLiveWall({
                   {urlInput(slot)}
                   <div className="sr-tv-menu-foot">
                     <small>
-                      {TV_STREAM_CATALOG.length} opsi · tempel URL jika perlu
+                      {catalog.length} opsi · tempel URL jika perlu
                     </small>
                     <a
                       className="sr-tv-open"
