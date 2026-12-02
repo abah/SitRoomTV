@@ -4,8 +4,20 @@ const ALLOWED_SUFFIXES = [
   "beritasatumedia.com",
   "rctiplus.id",
   "cnnindonesia.com",
+  "cnbcindonesia.com",
   "medcom.id",
   "tvri.go.id",
+  "rtv.co.id",
+  "getaj.net",
+  "akamaized.net",
+  "france24.com",
+  "bloomberg.com",
+  "trt.com.tr",
+  "cgtn.com",
+  "cbsnews.com",
+  "foxweather.com",
+  "cloudfront.net",
+  "fastly.net",
 ];
 
 const INEWS_EMBED = "https://embed.rctiplus.com/live/inews/inewsid";
@@ -78,11 +90,14 @@ function looksLikeMedia(target: URL): boolean {
   const path = `${target.pathname}${target.search}`.toLowerCase();
   return (
     path.includes(".m3u8") ||
+    path.includes(".mpd") ||
     path.endsWith(".ts") ||
     path.endsWith(".m4s") ||
     path.endsWith(".aac") ||
     path.includes("/hls") ||
-    path.includes("/live")
+    path.includes("/live") ||
+    path.includes("/play/") ||
+    path.includes("/playlist")
   );
 }
 
@@ -109,6 +124,12 @@ function refererFor(target: URL): string {
     return "https://www.cnnindonesia.com/tv/embed?ref=transmedia";
   }
   if (
+    target.hostname === "cnbcindonesia.com" ||
+    target.hostname.endsWith(".cnbcindonesia.com")
+  ) {
+    return "https://www.cnbcindonesia.com/embed/tv?ref=transmedia";
+  }
+  if (
     target.hostname === "medcom.id" ||
     target.hostname.endsWith(".medcom.id")
   ) {
@@ -119,6 +140,12 @@ function refererFor(target: URL): string {
     target.hostname.endsWith(".tvri.go.id")
   ) {
     return "https://www.tvrinews.com/live";
+  }
+  if (
+    target.hostname === "rtv.co.id" ||
+    target.hostname.endsWith(".rtv.co.id")
+  ) {
+    return "https://www.rtv.co.id/live";
   }
   try {
     return `${target.origin}/`;
@@ -135,20 +162,33 @@ function originFor(referer: string): string {
   }
 }
 
-function rewritePlaylist(body: string, playlistUrl: URL): string {
+function proxyMediaUrl(origin: string, mediaUrl: string): string {
+  return `${origin}/hls?u=${encodeURIComponent(mediaUrl)}`;
+}
+
+function rewritePlaylist(
+  body: string,
+  playlistUrl: URL,
+  requestOrigin: string,
+): string {
   return body
     .split(/\r?\n/)
     .map((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return line;
+      let next = line;
+      const trimmed = next.trim();
+      if (!trimmed) return next;
+      // Drop CODECS= so players can probe support themselves.
+      if (trimmed.startsWith("#EXT-X-STREAM-INF:")) {
+        next = next.replace(/,?CODECS="[^"]*"/gi, "");
+      }
       if (trimmed.startsWith("#")) {
-        return line.replace(/URI="([^"]+)"/g, (_m, uri: string) => {
+        return next.replace(/URI="([^"]+)"/g, (_m, uri: string) => {
           const abs = new URL(uri, playlistUrl).toString();
-          return `URI="/hls?u=${encodeURIComponent(abs)}"`;
+          return `URI="${proxyMediaUrl(requestOrigin, abs)}"`;
         });
       }
       const abs = new URL(trimmed, playlistUrl).toString();
-      return `/hls?u=${encodeURIComponent(abs)}`;
+      return proxyMediaUrl(requestOrigin, abs);
     })
     .join("\n");
 }
@@ -211,7 +251,8 @@ async function proxyHls(request: Request): Promise<Response> {
 
   if (isPlaylist) {
     const text = await upstream.text();
-    return new Response(rewritePlaylist(text, playlistBase), {
+    const requestOrigin = new URL(request.url).origin;
+    return new Response(rewritePlaylist(text, playlistBase, requestOrigin), {
       status: upstream.status,
       headers: {
         ...CORS,

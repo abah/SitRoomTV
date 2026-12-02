@@ -6,6 +6,7 @@
   "description": "SitRoom TV — wall monitoring 8 kanal TV live",
   "scripts": {
     "dev": "vite",
+    "build:denflix": "node scripts/build-denflix-catalog.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy"

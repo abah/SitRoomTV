@@ -6,29 +6,26 @@ import {
   ExternalLink,
   Maximize2,
   Minimize2,
+  Pause,
   Play,
   RefreshCw,
+  Settings2,
   Tv,
   X,
 } from "lucide-react";
 import {
   CUSTOM_STREAM_ID,
-  TV_CATEGORIES,
   TV_STREAM_CATALOG,
   defaultSlotStreamIds,
   embedUrl,
   emptyPlayingSlots,
   isHlsOption,
-  nextCatalogOptionId,
   openSourceLabel,
-  optionById,
   parseManualUrl,
   watchUrl,
+  type TvStreamOption,
 } from "./tvStreams";
 import HlsPlayer from "./HlsPlayer";
-
-const SLOT_STORAGE_KEY = "sitroom-tv-slots";
-const SLOT_URL_KEY = "sitroom-tv-slot-urls";
 
 type FsElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
@@ -45,17 +42,20 @@ function isFsActive(el: Element | null): boolean {
   );
 }
 
-function loadSlotStreams(): string[] {
-  const defaults = defaultSlotStreamIds();
+function loadSlotStreams(
+  storageKey: string,
+  catalog: TvStreamOption[],
+  defaults: string[],
+): string[] {
   try {
-    const raw = localStorage.getItem(SLOT_STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return defaults;
     return defaults.map((fallback, i) => {
       const id = parsed[i];
       if (id === CUSTOM_STREAM_ID) return CUSTOM_STREAM_ID;
-      return typeof id === "string" && TV_STREAM_CATALOG.some((o) => o.id === id)
+      return typeof id === "string" && catalog.some((o) => o.id === id)
         ? id
         : fallback;
     });
@@ -64,10 +64,10 @@ function loadSlotStreams(): string[] {
   }
 }
 
-function loadSlotUrls(): string[] {
-  const empty = Array.from({ length: TV_CATEGORIES.length }, () => "");
+function loadSlotUrls(storageKey: string, slotCount: number): string[] {
+  const empty = Array.from({ length: slotCount }, () => "");
   try {
-    const raw = localStorage.getItem(SLOT_URL_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return empty;
@@ -85,25 +85,77 @@ export default function TvLiveWall({
   pageSize = 8,
   headerActions,
   className = "",
+  catalog = TV_STREAM_CATALOG,
+  slotCount: slotCountProp,
+  defaultIds,
+  storageKey = "sitroom-tv-slots",
+  urlStorageKey = "sitroom-tv-slot-urls",
+  searchable = false,
 }: {
   title?: string;
   subtitle?: string;
   pageSize?: 4 | 8;
   headerActions?: ReactNode;
   className?: string;
+  catalog?: TvStreamOption[];
+  slotCount?: number;
+  defaultIds?: string[];
+  storageKey?: string;
+  urlStorageKey?: string;
+  /** Filter input untuk katalog besar (ribuan channel). */
+  searchable?: boolean;
 }) {
   const wallFsRef = useRef<HTMLDivElement>(null);
-  const slotCount = TV_CATEGORIES.length;
+  const slotCount = Math.max(
+    1,
+    slotCountProp ?? Math.max(pageSize, defaultIds?.length ?? 8),
+  );
+  const resolvedDefaults = (
+    defaultIds?.slice(0, slotCount) ??
+    (catalog === TV_STREAM_CATALOG
+      ? defaultSlotStreamIds().slice(0, slotCount)
+      : catalog.slice(0, slotCount).map((s) => s.id))
+  ).slice();
+  while (resolvedDefaults.length < slotCount) {
+    resolvedDefaults.push(
+      catalog[resolvedDefaults.length % Math.max(catalog.length, 1)]?.id ??
+        CUSTOM_STREAM_ID,
+    );
+  }
+
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string[]>(loadSlotStreams);
-  const [customUrls, setCustomUrls] = useState<string[]>(loadSlotUrls);
-  const [urlDraft, setUrlDraft] = useState<string[]>(loadSlotUrls);
+  const [selected, setSelected] = useState<string[]>(() =>
+    loadSlotStreams(storageKey, catalog, resolvedDefaults),
+  );
+  const [customUrls, setCustomUrls] = useState<string[]>(() =>
+    loadSlotUrls(urlStorageKey, slotCount),
+  );
+  const [urlDraft, setUrlDraft] = useState<string[]>(() =>
+    loadSlotUrls(urlStorageKey, slotCount),
+  );
   const [playing, setPlaying] = useState<boolean[]>(() =>
     emptyPlayingSlots(slotCount),
   );
   const [enlarged, setEnlarged] = useState<number | null>(null);
   const [wallOpen, setWallOpen] = useState(false);
   const [wallFs, setWallFs] = useState(false);
+  const [menuSlot, setMenuSlot] = useState<number | null>(null);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogPage, setCatalogPage] = useState(0);
+
+  const resolveOption = (id: string): TvStreamOption => {
+    if (id === CUSTOM_STREAM_ID) {
+      return { id: CUSTOM_STREAM_ID, label: "URL manual" };
+    }
+    return catalog.find((o) => o.id === id) ?? catalog[0] ?? TV_STREAM_CATALOG[0];
+  };
+
+  const nextCatalogId = (currentId: string): string => {
+    const list = catalog.filter((o) => o.id !== CUSTOM_STREAM_ID);
+    if (!list.length) return currentId;
+    const idx = list.findIndex((o) => o.id === currentId);
+    return list[(idx + 1) % list.length]?.id ?? list[0].id;
+  };
 
   const pageCount = Math.max(1, Math.ceil(slotCount / pageSize));
   const safePage = Math.min(page, pageCount - 1);
@@ -119,12 +171,12 @@ export default function TvLiveWall({
       : "8 layar · pilih stasiun bebas di tiap kotak");
 
   useEffect(() => {
-    localStorage.setItem(SLOT_STORAGE_KEY, JSON.stringify(selected));
-  }, [selected]);
+    localStorage.setItem(storageKey, JSON.stringify(selected));
+  }, [selected, storageKey]);
 
   useEffect(() => {
-    localStorage.setItem(SLOT_URL_KEY, JSON.stringify(customUrls));
-  }, [customUrls]);
+    localStorage.setItem(urlStorageKey, JSON.stringify(customUrls));
+  }, [customUrls, urlStorageKey]);
 
   const playVisible = (on = true) => {
     setPlaying((p) => {
@@ -136,9 +188,9 @@ export default function TvLiveWall({
 
   const optionFor = (slot: number) => {
     if (selected[slot] === CUSTOM_STREAM_ID) {
-      return parseManualUrl(customUrls[slot]) ?? optionById(CUSTOM_STREAM_ID);
+      return parseManualUrl(customUrls[slot]) ?? resolveOption(CUSTOM_STREAM_ID);
     }
-    return optionById(selected[slot]);
+    return resolveOption(selected[slot]);
   };
 
   const applyManualUrl = (slot: number, raw = urlDraft[slot]) => {
@@ -160,7 +212,7 @@ export default function TvLiveWall({
   const tryNextLink = (slot: number) => {
     setSelected((s) => {
       const next = [...s];
-      next[slot] = nextCatalogOptionId(s[slot]);
+      next[slot] = nextCatalogId(s[slot]);
       return next;
     });
     setPlaying((p) => {
@@ -188,6 +240,29 @@ export default function TvLiveWall({
   useEffect(() => {
     setPage((n) => Math.min(n, Math.max(0, pageCount - 1)));
   }, [pageCount]);
+
+  useEffect(() => {
+    if (menuSlot == null) {
+      setCatalogQuery("");
+      setCatalogPage(0);
+      return;
+    }
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest?.(".sr-tv-player.menu-open")) {
+        setMenuSlot(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuSlot(null);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuSlot]);
 
   const enlargedOpt = enlarged != null ? optionFor(enlarged) : null;
 
@@ -246,20 +321,154 @@ export default function TvLiveWall({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallOpen]);
 
-  const streamSelect = (slot: number, mini = false) => (
-    <select
-      className={`sr-tv-select${mini ? " sr-tv-select-mini" : ""}`}
-      value={selected[slot]}
-      onChange={(e) => setSlotStream(slot, e.target.value, !mini)}
-    >
-      <option value={CUSTOM_STREAM_ID}>URL manual</option>
-      {TV_STREAM_CATALOG.map((o) => (
-        <option key={o.id} value={o.id}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+  const SEARCH_PAGE_SIZE = 40;
+
+  const filteredCatalog = (() => {
+    if (!searchable) return catalog;
+    const q = catalogQuery.trim().toLowerCase();
+    if (!q) return catalog;
+    return catalog.filter((o) => {
+      const hay = `${o.label} ${o.group ?? ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  })();
+
+  const catalogPageCount = Math.max(
+    1,
+    Math.ceil(filteredCatalog.length / SEARCH_PAGE_SIZE),
   );
+  const safeCatalogPage = Math.min(catalogPage, catalogPageCount - 1);
+  const pagedCatalog = searchable
+    ? filteredCatalog.slice(
+        safeCatalogPage * SEARCH_PAGE_SIZE,
+        safeCatalogPage * SEARCH_PAGE_SIZE + SEARCH_PAGE_SIZE,
+      )
+    : catalog;
+
+  const streamSelect = (slot: number, mini = false) => {
+    const currentId = selected[slot];
+    const current = resolveOption(currentId);
+
+    if (!searchable) {
+      return (
+        <select
+          className={`sr-tv-select${mini ? " sr-tv-select-mini" : ""}`}
+          value={currentId}
+          onChange={(e) => setSlotStream(slot, e.target.value, !mini)}
+        >
+          <option value={CUSTOM_STREAM_ID}>URL manual</option>
+          {catalog.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    const total = catalog.length;
+    const q = catalogQuery.trim();
+
+    return (
+      <div className={`sr-tv-pick searchable${mini ? " mini" : ""}`}>
+        <input
+          className={`sr-tv-search${mini ? " mini" : ""}`}
+          type="search"
+          value={catalogQuery}
+          onChange={(e) => {
+            setCatalogQuery(e.target.value);
+            setCatalogPage(0);
+          }}
+          placeholder={`Filter / browse · ${total.toLocaleString("id-ID")} channel`}
+          autoComplete="off"
+          spellCheck={false}
+          aria-label="Cari channel"
+        />
+        <div
+          className={`sr-tv-list${mini ? " mini" : ""}`}
+          role="listbox"
+          aria-label="Daftar channel"
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={currentId === CUSTOM_STREAM_ID}
+            className={`sr-tv-list-item${
+              currentId === CUSTOM_STREAM_ID ? " active" : ""
+            }`}
+            onClick={() => setSlotStream(slot, CUSTOM_STREAM_ID, !mini)}
+          >
+            URL manual
+          </button>
+          {currentId !== CUSTOM_STREAM_ID ? (
+            <button
+              type="button"
+              role="option"
+              aria-selected
+              className="sr-tv-list-item active"
+              onClick={() => setSlotStream(slot, currentId, true)}
+            >
+              <span className="sr-tv-list-label">{current.label}</span>
+              {current.group ? (
+                <span className="sr-tv-list-group">{current.group}</span>
+              ) : null}
+            </button>
+          ) : null}
+          {pagedCatalog
+            .filter((o) => o.id !== currentId)
+            .map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="sr-tv-list-item"
+                onClick={() => {
+                  setSlotStream(slot, o.id, true);
+                  if (!mini) setMenuSlot(null);
+                }}
+                title={o.group ? `${o.label} · ${o.group}` : o.label}
+              >
+                <span className="sr-tv-list-label">{o.label}</span>
+                {o.group ? (
+                  <span className="sr-tv-list-group">{o.group}</span>
+                ) : null}
+              </button>
+            ))}
+          {pagedCatalog.length === 0 ? (
+            <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
+          ) : null}
+        </div>
+        <div className="sr-tv1-pager mini">
+          <button
+            type="button"
+            className="btn small"
+            disabled={safeCatalogPage <= 0}
+            onClick={() => setCatalogPage((n) => Math.max(0, n - 1))}
+          >
+            <ChevronLeft size={12} />
+          </button>
+          <span>
+            {safeCatalogPage + 1}/{catalogPageCount}
+          </span>
+          <button
+            type="button"
+            className="btn small"
+            disabled={safeCatalogPage >= catalogPageCount - 1}
+            onClick={() =>
+              setCatalogPage((n) => Math.min(catalogPageCount - 1, n + 1))
+            }
+          >
+            <ChevronRight size={12} />
+          </button>
+        </div>
+        <small className="sr-tv-search-meta">
+          {filteredCatalog.length.toLocaleString("id-ID")} channel
+          {q ? ` · “${q}”` : ""} · {SEARCH_PAGE_SIZE}/halaman
+        </small>
+      </div>
+    );
+  };
 
   const urlInput = (slot: number) => (
     <form
@@ -293,81 +502,32 @@ export default function TvLiveWall({
   const renderPlayer = (slot: number, mode: "grid" | "wall" | "single") => {
     const opt = optionFor(slot);
     const isPlaying = playing[slot] || mode === "wall" || mode === "single";
+    const menuOpen = mode === "grid" && menuSlot === slot;
 
     return (
       <div
         key={`${mode}-${slot}`}
-        className={`sr-tv-player${mode === "wall" ? " wall" : ""}`}
+        className={`sr-tv-player${mode === "wall" ? " wall" : ""}${
+          menuOpen ? " menu-open" : ""
+        }`}
       >
-        {mode !== "single" && (
+        {mode === "wall" && (
           <div className="sr-tv-player-head">
             <div>
               <small>Layar {slot + 1}</small>
             </div>
-            {mode === "grid" && (
-              <div className="sr-tv-player-actions">
-                <button
-                  className="btn small"
-                  type="button"
-                  onClick={() =>
-                    setPlaying((p) => {
-                      const next = [...p];
-                      next[slot] = !next[slot];
-                      return next;
-                    })
-                  }
-                >
-                  {playing[slot] ? "Pause" : "Putar"}
-                </button>
-                <button
-                  className="btn small"
-                  type="button"
-                  title="Coba link berikutnya"
-                  onClick={() => tryNextLink(slot)}
-                >
-                  <RefreshCw size={13} />
-                </button>
-                <button
-                  className="btn small"
-                  type="button"
-                  onClick={() => {
-                    setPlaying((p) => {
-                      const next = [...p];
-                      next[slot] = true;
-                      return next;
-                    });
-                    setEnlarged(slot);
-                  }}
-                  title="Perbesar"
-                >
-                  <Expand size={13} />
-                </button>
-              </div>
-            )}
-            {mode === "wall" && (
-              <div className="sr-tv-wall-pick">
-                {streamSelect(slot, true)}
-                <button
-                  className="btn small"
-                  type="button"
-                  title="Coba link berikutnya"
-                  onClick={() => tryNextLink(slot)}
-                >
-                  <RefreshCw size={12} />
-                </button>
-              </div>
-            )}
+            <div className="sr-tv-wall-pick">
+              {streamSelect(slot, true)}
+              <button
+                className="btn small"
+                type="button"
+                title="Coba link berikutnya"
+                onClick={() => tryNextLink(slot)}
+              >
+                <RefreshCw size={12} />
+              </button>
+            </div>
           </div>
-        )}
-        {mode === "grid" && (
-          <>
-            {streamSelect(slot)}
-            {urlInput(slot)}
-            <small className="sr-tv-option-hint">
-              Pilih stasiun atau tempel URL · {TV_STREAM_CATALOG.length} opsi · ↻
-              ganti link
-            </small>
-          </>
         )}
         <div className="sr-tv-frame">
           {isPlaying ? (
@@ -406,17 +566,94 @@ export default function TvLiveWall({
               <small>Klik untuk putar live</small>
             </button>
           )}
+
+          {mode === "grid" && (
+            <>
+              <div className="sr-tv-chrome">
+                <div className="sr-tv-badge">
+                  <small>Layar {slot + 1}</small>
+                  <b>{opt.label}</b>
+                </div>
+                <button
+                  type="button"
+                  className={`sr-tv-menu-btn${menuOpen ? " active" : ""}`}
+                  title={menuOpen ? "Tutup menu" : "Buka menu"}
+                  aria-expanded={menuOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMenuSlot((cur) => (cur === slot ? null : slot));
+                  }}
+                >
+                  {menuOpen ? <X size={14} /> : <Settings2 size={14} />}
+                </button>
+              </div>
+
+              {menuOpen && (
+                <div
+                  className="sr-tv-menu"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="sr-tv-menu-actions">
+                    <button
+                      className="btn small"
+                      type="button"
+                      onClick={() =>
+                        setPlaying((p) => {
+                          const next = [...p];
+                          next[slot] = !next[slot];
+                          return next;
+                        })
+                      }
+                    >
+                      {playing[slot] ? <Pause size={13} /> : <Play size={13} />}
+                      {playing[slot] ? "Pause" : "Putar"}
+                    </button>
+                    <button
+                      className="btn small"
+                      type="button"
+                      title="Coba link berikutnya"
+                      onClick={() => tryNextLink(slot)}
+                    >
+                      <RefreshCw size={13} /> Link lain
+                    </button>
+                    <button
+                      className="btn small"
+                      type="button"
+                      onClick={() => {
+                        setPlaying((p) => {
+                          const next = [...p];
+                          next[slot] = true;
+                          return next;
+                        });
+                        setMenuSlot(null);
+                        setEnlarged(slot);
+                      }}
+                      title="Perbesar"
+                    >
+                      <Expand size={13} /> Perbesar
+                    </button>
+                  </div>
+                  {streamSelect(slot)}
+                  {urlInput(slot)}
+                  <div className="sr-tv-menu-foot">
+                    <small>
+                      {catalog.length.toLocaleString("id-ID")} opsi · tempel URL
+                      jika perlu
+                    </small>
+                    <a
+                      className="sr-tv-open"
+                      href={watchUrl(opt)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink size={12} /> {openSourceLabel(opt)}
+                    </a>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
-        {mode === "grid" && (
-          <a
-            className="sr-tv-open"
-            href={watchUrl(opt)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <ExternalLink size={12} /> {openSourceLabel(opt)}
-          </a>
-        )}
       </div>
     );
   };
@@ -426,10 +663,10 @@ export default function TvLiveWall({
       <div className={`card sr-tv-slot ${className}`.trim()}>
         <div className="sr-feed-head">
           <h3>
-            <Tv size={16} /> {title}
+            <Tv size={16} /> <span className="sr-tv-title-text">{title}</span>
           </h3>
           <div className="sr-tv-head-actions">
-            <small>{resolvedSubtitle}</small>
+            <small className="sr-tv-subtitle">{resolvedSubtitle}</small>
             {headerActions}
             {pageCount > 1 && (
               <div className="sr-tv-pager">
@@ -438,8 +675,10 @@ export default function TvLiveWall({
                   className="btn small"
                   disabled={safePage <= 0}
                   onClick={() => setPage((n) => Math.max(0, n - 1))}
+                  aria-label="Halaman sebelumnya"
                 >
-                  <ChevronLeft size={14} /> Prev
+                  <ChevronLeft size={14} />
+                  <span className="sr-btn-label">Prev</span>
                 </button>
                 <span>
                   {safePage + 1}/{pageCount}
@@ -449,8 +688,10 @@ export default function TvLiveWall({
                   className="btn small"
                   disabled={safePage >= pageCount - 1}
                   onClick={() => setPage((n) => Math.min(pageCount - 1, n + 1))}
+                  aria-label="Halaman berikutnya"
                 >
-                  Next <ChevronRight size={14} />
+                  <span className="sr-btn-label">Next</span>
+                  <ChevronRight size={14} />
                 </button>
               </div>
             )}
@@ -460,7 +701,8 @@ export default function TvLiveWall({
               onClick={() => playVisible(true)}
               title="Putar layar di halaman ini"
             >
-              <Play size={13} /> Putar semua
+              <Play size={13} />
+              <span className="sr-btn-label">Putar semua</span>
             </button>
             <button
               type="button"
@@ -468,7 +710,8 @@ export default function TvLiveWall({
               onClick={openWall}
               title={`Fullscreen ${countLabel}`}
             >
-              <Maximize2 size={13} /> Fullscreen {countLabel}
+              <Maximize2 size={13} />
+              <span className="sr-btn-label">Fullscreen</span>
             </button>
           </div>
         </div>
