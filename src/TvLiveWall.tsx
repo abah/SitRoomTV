@@ -331,59 +331,86 @@ export default function TvLiveWall({
 
   const streamSelect = (slot: number, mini = false) => {
     const currentId = selected[slot];
-    const current = resolveOption(currentId);
-    const limit = searchable
-      ? catalogQuery.trim()
-        ? 400
-        : 250
-      : catalog.length;
-    let options = filteredCatalog.slice(0, limit);
-    if (
-      currentId !== CUSTOM_STREAM_ID &&
-      !options.some((o) => o.id === currentId)
-    ) {
-      options = [current, ...options];
-    }
 
-    return (
-      <div className={`sr-tv-pick${mini ? " mini" : ""}`}>
-        {searchable && (
-          <input
-            className={`sr-tv-search${mini ? " mini" : ""}`}
-            type="search"
-            value={catalogQuery}
-            onChange={(e) => setCatalogQuery(e.target.value)}
-            placeholder={
-              mini
-                ? "Cari channel…"
-                : `Cari di ${catalog.length.toLocaleString("id-ID")} channel…`
-            }
-            autoComplete="off"
-            spellCheck={false}
-          />
-        )}
+    if (!searchable) {
+      return (
         <select
           className={`sr-tv-select${mini ? " sr-tv-select-mini" : ""}`}
           value={currentId}
           onChange={(e) => setSlotStream(slot, e.target.value, !mini)}
         >
           <option value={CUSTOM_STREAM_ID}>URL manual</option>
-          {options.map((o) => (
+          {catalog.map((o) => (
             <option key={o.id} value={o.id}>
-              {mini
-                ? o.label
-                : o.group
-                  ? `${o.label} · ${o.group}`
-                  : o.label}
+              {o.label}
             </option>
           ))}
         </select>
-        {searchable && !mini && (
-          <small className="sr-tv-search-meta">
-            {filteredCatalog.length.toLocaleString("id-ID")} cocok
-            {catalogQuery.trim() ? ` · filter “${catalogQuery.trim()}”` : ""}
-          </small>
-        )}
+      );
+    }
+
+    const total = catalog.length;
+    const shown = filteredCatalog.length;
+    const q = catalogQuery.trim();
+
+    return (
+      <div className={`sr-tv-pick searchable${mini ? " mini" : ""}`}>
+        <input
+          className={`sr-tv-search${mini ? " mini" : ""}`}
+          type="search"
+          value={catalogQuery}
+          onChange={(e) => setCatalogQuery(e.target.value)}
+          placeholder={`Cari di ${total.toLocaleString("id-ID")} channel…`}
+          autoComplete="off"
+          spellCheck={false}
+          aria-label="Cari channel"
+        />
+        <div
+          className={`sr-tv-list${mini ? " mini" : ""}`}
+          role="listbox"
+          aria-label="Daftar channel"
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={currentId === CUSTOM_STREAM_ID}
+            className={`sr-tv-list-item${
+              currentId === CUSTOM_STREAM_ID ? " active" : ""
+            }`}
+            onClick={() => setSlotStream(slot, CUSTOM_STREAM_ID, !mini)}
+          >
+            URL manual
+          </button>
+          {filteredCatalog.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              role="option"
+              aria-selected={currentId === o.id}
+              className={`sr-tv-list-item${
+                currentId === o.id ? " active" : ""
+              }`}
+              onClick={() => {
+                setSlotStream(slot, o.id, true);
+                if (!mini) setMenuSlot(null);
+              }}
+              title={o.group ? `${o.label} · ${o.group}` : o.label}
+            >
+              <span className="sr-tv-list-label">{o.label}</span>
+              {o.group ? (
+                <span className="sr-tv-list-group">{o.group}</span>
+              ) : null}
+            </button>
+          ))}
+          {shown === 0 ? (
+            <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
+          ) : null}
+        </div>
+        <small className="sr-tv-search-meta">
+          {shown.toLocaleString("id-ID")} / {total.toLocaleString("id-ID")}{" "}
+          channel
+          {q ? ` · filter “${q}”` : " · scroll untuk semua"}
+        </small>
       </div>
     );
   };
