@@ -795,6 +795,34 @@ body {
   color: var(--sr-muted);
 }
 
+.sr-tv1-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sr-tv1-pager span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sr-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-tv1-pager .btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sr-tv1-pager.mini {
+  margin-top: 2px;
+}
+
+.sr-tv1-pager.mini span {
+  font-size: 11px;
+}
+
 .sr-tv1-fab {
   position: absolute;
   right: 14px;

@@ -141,6 +141,7 @@ export default function TvLiveWall({
   const [wallFs, setWallFs] = useState(false);
   const [menuSlot, setMenuSlot] = useState<number | null>(null);
   const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogPage, setCatalogPage] = useState(0);
 
   const resolveOption = (id: string): TvStreamOption => {
     if (id === CUSTOM_STREAM_ID) {
@@ -243,6 +244,7 @@ export default function TvLiveWall({
   useEffect(() => {
     if (menuSlot == null) {
       setCatalogQuery("");
+      setCatalogPage(0);
       return;
     }
     const onPointer = (e: PointerEvent) => {
@@ -319,22 +321,29 @@ export default function TvLiveWall({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallOpen]);
 
-  const SEARCH_MIN = 2;
-  const SEARCH_LIMIT = 60;
+  const SEARCH_PAGE_SIZE = 40;
 
   const filteredCatalog = (() => {
     if (!searchable) return catalog;
     const q = catalogQuery.trim().toLowerCase();
-    if (q.length < SEARCH_MIN) return [];
-    const hits: TvStreamOption[] = [];
-    for (const o of catalog) {
+    if (!q) return catalog;
+    return catalog.filter((o) => {
       const hay = `${o.label} ${o.group ?? ""}`.toLowerCase();
-      if (!hay.includes(q)) continue;
-      hits.push(o);
-      if (hits.length >= SEARCH_LIMIT) break;
-    }
-    return hits;
+      return hay.includes(q);
+    });
   })();
+
+  const catalogPageCount = Math.max(
+    1,
+    Math.ceil(filteredCatalog.length / SEARCH_PAGE_SIZE),
+  );
+  const safeCatalogPage = Math.min(catalogPage, catalogPageCount - 1);
+  const pagedCatalog = searchable
+    ? filteredCatalog.slice(
+        safeCatalogPage * SEARCH_PAGE_SIZE,
+        safeCatalogPage * SEARCH_PAGE_SIZE + SEARCH_PAGE_SIZE,
+      )
+    : catalog;
 
   const streamSelect = (slot: number, mini = false) => {
     const currentId = selected[slot];
@@ -359,7 +368,6 @@ export default function TvLiveWall({
 
     const total = catalog.length;
     const q = catalogQuery.trim();
-    const searching = q.length >= SEARCH_MIN;
 
     return (
       <div className={`sr-tv-pick searchable${mini ? " mini" : ""}`}>
@@ -367,8 +375,11 @@ export default function TvLiveWall({
           className={`sr-tv-search${mini ? " mini" : ""}`}
           type="search"
           value={catalogQuery}
-          onChange={(e) => setCatalogQuery(e.target.value)}
-          placeholder={`Cari ≥${SEARCH_MIN} huruf · ${total.toLocaleString("id-ID")} channel`}
+          onChange={(e) => {
+            setCatalogQuery(e.target.value);
+            setCatalogPage(0);
+          }}
+          placeholder={`Filter / browse · ${total.toLocaleString("id-ID")} channel`}
           autoComplete="off"
           spellCheck={false}
           aria-label="Cari channel"
@@ -403,43 +414,57 @@ export default function TvLiveWall({
               ) : null}
             </button>
           ) : null}
-          {searching
-            ? filteredCatalog
-                .filter((o) => o.id !== currentId)
-                .map((o) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    className="sr-tv-list-item"
-                    onClick={() => {
-                      setSlotStream(slot, o.id, true);
-                      if (!mini) setMenuSlot(null);
-                    }}
-                    title={o.group ? `${o.label} · ${o.group}` : o.label}
-                  >
-                    <span className="sr-tv-list-label">{o.label}</span>
-                    {o.group ? (
-                      <span className="sr-tv-list-group">{o.group}</span>
-                    ) : null}
-                  </button>
-                ))
-            : null}
-          {searching && filteredCatalog.length === 0 ? (
+          {pagedCatalog
+            .filter((o) => o.id !== currentId)
+            .map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                role="option"
+                aria-selected={false}
+                className="sr-tv-list-item"
+                onClick={() => {
+                  setSlotStream(slot, o.id, true);
+                  if (!mini) setMenuSlot(null);
+                }}
+                title={o.group ? `${o.label} · ${o.group}` : o.label}
+              >
+                <span className="sr-tv-list-label">{o.label}</span>
+                {o.group ? (
+                  <span className="sr-tv-list-group">{o.group}</span>
+                ) : null}
+              </button>
+            ))}
+          {pagedCatalog.length === 0 ? (
             <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
           ) : null}
-          {!searching ? (
-            <div className="sr-tv-list-empty">
-              Ketik minimal {SEARCH_MIN} huruf untuk mencari. Max {SEARCH_LIMIT}{" "}
-              hasil biar tetap ringan.
-            </div>
-          ) : null}
+        </div>
+        <div className="sr-tv1-pager mini">
+          <button
+            type="button"
+            className="btn small"
+            disabled={safeCatalogPage <= 0}
+            onClick={() => setCatalogPage((n) => Math.max(0, n - 1))}
+          >
+            <ChevronLeft size={12} />
+          </button>
+          <span>
+            {safeCatalogPage + 1}/{catalogPageCount}
+          </span>
+          <button
+            type="button"
+            className="btn small"
+            disabled={safeCatalogPage >= catalogPageCount - 1}
+            onClick={() =>
+              setCatalogPage((n) => Math.min(catalogPageCount - 1, n + 1))
+            }
+          >
+            <ChevronRight size={12} />
+          </button>
         </div>
         <small className="sr-tv-search-meta">
-          {searching
-            ? `${filteredCatalog.length.toLocaleString("id-ID")} hasil · “${q}”`
-            : `${total.toLocaleString("id-ID")} channel · cari dulu`}
+          {filteredCatalog.length.toLocaleString("id-ID")} channel
+          {q ? ` · “${q}”` : ""} · {SEARCH_PAGE_SIZE}/halaman
         </small>
       </div>
     );

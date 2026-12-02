@@ -21,8 +21,8 @@ import type { DenflixChannel } from "./denflixStreams";
 
 const RECENT_KEY = "sitroom-tv-catalog-recent";
 const SELECTED_KEY = "sitroom-tv-catalog-selected";
-const RESULT_LIMIT = 60;
-const MIN_QUERY = 2;
+const PAGE_SIZE = 40;
+const MIN_QUERY = 1;
 
 type FsElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
@@ -137,6 +137,7 @@ export default function TvCatalogView({
   const [manualOpen, setManualOpen] = useState(false);
   const [fs, setFs] = useState(false);
   const [recent, setRecent] = useState(() => loadRecent(catalog));
+  const [page, setPage] = useState(0);
 
   const selected: TvStreamOption = useMemo(() => {
     if (manualMode) {
@@ -168,32 +169,35 @@ export default function TvCatalogView({
     return () => window.removeEventListener("keydown", onKey);
   }, [panelOpen]);
 
-  const filtered = useMemo(() => {
+  const filteredAll = useMemo(() => {
     const q = deferredQuery;
-    const hasQuery = q.length >= MIN_QUERY;
-    const hasCat = Boolean(category);
-
-    if (!hasQuery && !hasCat) {
-      return { mode: "idle" as const, list: [] as DenflixChannel[], total: 0 };
-    }
-
     let list = catalog;
-    if (hasCat) {
+    if (category) {
       list = list.filter((c) => topCategory(c.group) === category);
     }
-    if (hasQuery) {
+    if (q.length >= MIN_QUERY) {
       list = list.filter((c) => {
         const hay = `${c.label} ${c.group ?? ""}`.toLowerCase();
         return hay.includes(q);
       });
     }
-
-    return {
-      mode: "results" as const,
-      total: list.length,
-      list: list.slice(0, RESULT_LIMIT),
-    };
+    return list;
   }, [catalog, deferredQuery, category]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredAll.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageItems = useMemo(() => {
+    const start = safePage * PAGE_SIZE;
+    return filteredAll.slice(start, start + PAGE_SIZE);
+  }, [filteredAll, safePage]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [deferredQuery, category]);
+
+  useEffect(() => {
+    setPage((n) => Math.min(n, Math.max(0, pageCount - 1)));
+  }, [pageCount]);
 
   const pickChannel = (ch: DenflixChannel) => {
     setManualMode(false);
@@ -257,11 +261,11 @@ export default function TvCatalogView({
       <div className="sr-tv1-panel-head">
         <div>
           <h3>
-            <Search size={15} /> Cari channel
+            <Search size={15} /> Daftar channel
           </h3>
           <small>
-            {catalog.length.toLocaleString("id-ID")} channel · ketik atau pilih
-            kategori
+            {filteredAll.length.toLocaleString("id-ID")} /{" "}
+            {catalog.length.toLocaleString("id-ID")} channel · {PAGE_SIZE}/halaman
           </small>
         </div>
         <button
@@ -279,7 +283,7 @@ export default function TvCatalogView({
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={`Min. ${MIN_QUERY} huruf, mis. CNN / RCTI`}
+        placeholder="Filter nama, mis. CNN / RCTI (opsional)"
         autoComplete="off"
         spellCheck={false}
         enterKeyHint="search"
@@ -310,44 +314,37 @@ export default function TvCatalogView({
       </div>
 
       <div className="sr-tv1-list" role="listbox">
-        {filtered.mode === "idle" ? (
+        {safePage === 0 && recent.length > 0 && !deferredQuery && !category ? (
           <>
-            {recent.length > 0 ? (
-              <>
-                <div className="sr-tv1-list-label">Baru ditonton</div>
-                {recent.map((c) => (
-                  <button
-                    key={`r-${c.id}`}
-                    type="button"
-                    className={`sr-tv-list-item${
-                      !manualMode && selectedId === c.id ? " active" : ""
-                    }`}
-                    onClick={() => pickChannel(c)}
-                  >
-                    <span className="sr-tv-list-label">{c.label}</span>
-                    {c.group ? (
-                      <span className="sr-tv-list-group">{c.group}</span>
-                    ) : null}
-                  </button>
-                ))}
-              </>
-            ) : null}
-            <div className="sr-tv-list-empty">
-              Ketik nama channel (≥{MIN_QUERY} huruf) atau pilih kategori.
-              Hasil dibatasi {RESULT_LIMIT}.
-            </div>
+            <div className="sr-tv1-list-label">Baru ditonton</div>
+            {recent.map((c) => (
+              <button
+                key={`r-${c.id}`}
+                type="button"
+                className={`sr-tv-list-item${
+                  !manualMode && selectedId === c.id ? " active" : ""
+                }`}
+                onClick={() => pickChannel(c)}
+              >
+                <span className="sr-tv-list-label">{c.label}</span>
+                {c.group ? (
+                  <span className="sr-tv-list-group">{c.group}</span>
+                ) : null}
+              </button>
+            ))}
           </>
-        ) : filtered.list.length === 0 ? (
+        ) : null}
+
+        {pageItems.length === 0 ? (
           <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
         ) : (
           <>
             <div className="sr-tv1-list-label">
-              {filtered.total.toLocaleString("id-ID")} cocok
-              {filtered.total > RESULT_LIMIT
-                ? ` · tampil ${RESULT_LIMIT} teratas`
-                : ""}
+              {safePage * PAGE_SIZE + 1}–
+              {Math.min((safePage + 1) * PAGE_SIZE, filteredAll.length)} dari{" "}
+              {filteredAll.length.toLocaleString("id-ID")}
             </div>
-            {filtered.list.map((c) => (
+            {pageItems.map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -364,6 +361,34 @@ export default function TvCatalogView({
             ))}
           </>
         )}
+      </div>
+
+      <div className="sr-tv1-pager">
+        <button
+          type="button"
+          className="btn small"
+          disabled={safePage <= 0}
+          onClick={() => {
+            setPage((n) => Math.max(0, n - 1));
+            document.querySelector(".sr-tv1-list")?.scrollTo({ top: 0 });
+          }}
+        >
+          <ChevronLeft size={14} /> Prev
+        </button>
+        <span>
+          {safePage + 1} / {pageCount}
+        </span>
+        <button
+          type="button"
+          className="btn small"
+          disabled={safePage >= pageCount - 1}
+          onClick={() => {
+            setPage((n) => Math.min(pageCount - 1, n + 1));
+            document.querySelector(".sr-tv1-list")?.scrollTo({ top: 0 });
+          }}
+        >
+          Next <ChevronRight size={14} />
+        </button>
       </div>
 
       <div className="sr-tv1-manual">
