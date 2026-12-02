@@ -24,9 +24,39 @@ export function denflixDefaultSlotIds(
   catalog: DenflixChannel[] = DENFLIX_STREAM_CATALOG,
   count = 8,
 ): string[] {
-  const ids = catalog.map((s) => s.id);
-  if (!ids.length) return Array.from({ length: count }, () => "custom");
-  return Array.from({ length: count }, (_, i) => ids[i % ids.length]);
+  if (!catalog.length) return Array.from({ length: count }, () => "custom");
+
+  const prefer = [/ahsan/i, /metro/i, /tvri/i, /kompas/i, /cnn/i, /cnbc/i, /al.?jazeera/i, /bbc/i];
+  const picked: string[] = [];
+  const used = new Set<string>();
+
+  for (const re of prefer) {
+    if (picked.length >= count) break;
+    const hit = catalog.find(
+      (c) =>
+        !used.has(c.id) &&
+        re.test(c.label) &&
+        /^https:/.test(c.hlsUrl ?? "") &&
+        /\.m3u8(\?|#|$)/i.test(c.hlsUrl ?? ""),
+    );
+    if (!hit) continue;
+    picked.push(hit.id);
+    used.add(hit.id);
+  }
+
+  for (const c of catalog) {
+    if (picked.length >= count) break;
+    if (used.has(c.id)) continue;
+    if (!/^https:/.test(c.hlsUrl ?? "")) continue;
+    if (!/\.m3u8(\?|#|$)/i.test(c.hlsUrl ?? "")) continue;
+    picked.push(c.id);
+    used.add(c.id);
+  }
+
+  while (picked.length < count) {
+    picked.push(picked[picked.length % Math.max(picked.length, 1)] ?? "custom");
+  }
+  return picked.slice(0, count);
 }
 
 function normalizeChannel(raw: DenflixChannel): DenflixChannel | null {

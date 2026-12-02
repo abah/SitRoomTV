@@ -319,18 +319,26 @@ export default function TvLiveWall({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wallOpen]);
 
+  const SEARCH_MIN = 2;
+  const SEARCH_LIMIT = 60;
+
   const filteredCatalog = (() => {
     if (!searchable) return catalog;
     const q = catalogQuery.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter((o) => {
+    if (q.length < SEARCH_MIN) return [];
+    const hits: TvStreamOption[] = [];
+    for (const o of catalog) {
       const hay = `${o.label} ${o.group ?? ""}`.toLowerCase();
-      return hay.includes(q);
-    });
+      if (!hay.includes(q)) continue;
+      hits.push(o);
+      if (hits.length >= SEARCH_LIMIT) break;
+    }
+    return hits;
   })();
 
   const streamSelect = (slot: number, mini = false) => {
     const currentId = selected[slot];
+    const current = resolveOption(currentId);
 
     if (!searchable) {
       return (
@@ -350,8 +358,8 @@ export default function TvLiveWall({
     }
 
     const total = catalog.length;
-    const shown = filteredCatalog.length;
     const q = catalogQuery.trim();
+    const searching = q.length >= SEARCH_MIN;
 
     return (
       <div className={`sr-tv-pick searchable${mini ? " mini" : ""}`}>
@@ -360,7 +368,7 @@ export default function TvLiveWall({
           type="search"
           value={catalogQuery}
           onChange={(e) => setCatalogQuery(e.target.value)}
-          placeholder={`Cari di ${total.toLocaleString("id-ID")} channel…`}
+          placeholder={`Cari ≥${SEARCH_MIN} huruf · ${total.toLocaleString("id-ID")} channel`}
           autoComplete="off"
           spellCheck={false}
           aria-label="Cari channel"
@@ -381,35 +389,57 @@ export default function TvLiveWall({
           >
             URL manual
           </button>
-          {filteredCatalog.map((o) => (
+          {currentId !== CUSTOM_STREAM_ID ? (
             <button
-              key={o.id}
               type="button"
               role="option"
-              aria-selected={currentId === o.id}
-              className={`sr-tv-list-item${
-                currentId === o.id ? " active" : ""
-              }`}
-              onClick={() => {
-                setSlotStream(slot, o.id, true);
-                if (!mini) setMenuSlot(null);
-              }}
-              title={o.group ? `${o.label} · ${o.group}` : o.label}
+              aria-selected
+              className="sr-tv-list-item active"
+              onClick={() => setSlotStream(slot, currentId, true)}
             >
-              <span className="sr-tv-list-label">{o.label}</span>
-              {o.group ? (
-                <span className="sr-tv-list-group">{o.group}</span>
+              <span className="sr-tv-list-label">{current.label}</span>
+              {current.group ? (
+                <span className="sr-tv-list-group">{current.group}</span>
               ) : null}
             </button>
-          ))}
-          {shown === 0 ? (
+          ) : null}
+          {searching
+            ? filteredCatalog
+                .filter((o) => o.id !== currentId)
+                .map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    className="sr-tv-list-item"
+                    onClick={() => {
+                      setSlotStream(slot, o.id, true);
+                      if (!mini) setMenuSlot(null);
+                    }}
+                    title={o.group ? `${o.label} · ${o.group}` : o.label}
+                  >
+                    <span className="sr-tv-list-label">{o.label}</span>
+                    {o.group ? (
+                      <span className="sr-tv-list-group">{o.group}</span>
+                    ) : null}
+                  </button>
+                ))
+            : null}
+          {searching && filteredCatalog.length === 0 ? (
             <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
+          ) : null}
+          {!searching ? (
+            <div className="sr-tv-list-empty">
+              Ketik minimal {SEARCH_MIN} huruf untuk mencari. Max {SEARCH_LIMIT}{" "}
+              hasil biar tetap ringan.
+            </div>
           ) : null}
         </div>
         <small className="sr-tv-search-meta">
-          {shown.toLocaleString("id-ID")} / {total.toLocaleString("id-ID")}{" "}
-          channel
-          {q ? ` · filter “${q}”` : " · scroll untuk semua"}
+          {searching
+            ? `${filteredCatalog.length.toLocaleString("id-ID")} hasil · “${q}”`
+            : `${total.toLocaleString("id-ID")} channel · cari dulu`}
         </small>
       </div>
     );
