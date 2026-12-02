@@ -38,6 +38,10 @@ function topCategory(group?: string): string {
   return first.split(";")[0]?.trim() || "Lainnya";
 }
 
+function isMobileLayout(): boolean {
+  return window.matchMedia("(max-width: 900px)").matches;
+}
+
 function loadRecent(catalog: DenflixChannel[]): DenflixChannel[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
@@ -104,7 +108,9 @@ function loadSelectedId(catalog: DenflixChannel[]): string {
   return preferredDefaultId(catalog);
 }
 
-function categoryCounts(catalog: DenflixChannel[]): { name: string; count: number }[] {
+function categoryCounts(
+  catalog: DenflixChannel[],
+): { name: string; count: number }[] {
   const map = new Map<string, number>();
   for (const c of catalog) {
     const name = topCategory(c.group);
@@ -125,9 +131,10 @@ export default function TvCatalogView({
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query.trim().toLowerCase());
   const [category, setCategory] = useState<string>("");
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(() => !isMobileLayout());
   const [manualUrl, setManualUrl] = useState("");
   const [manualMode, setManualMode] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [fs, setFs] = useState(false);
   const [recent, setRecent] = useState(() => loadRecent(catalog));
 
@@ -151,6 +158,15 @@ export default function TvCatalogView({
       localStorage.setItem(SELECTED_KEY, selectedId);
     }
   }, [selectedId, manualMode]);
+
+  useEffect(() => {
+    if (!panelOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPanelOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [panelOpen]);
 
   const filtered = useMemo(() => {
     const q = deferredQuery;
@@ -184,15 +200,14 @@ export default function TvCatalogView({
     setSelectedId(ch.id);
     saveRecent(ch.id);
     setRecent(loadRecent(catalog));
-    if (window.matchMedia("(max-width: 900px)").matches) {
-      setPanelOpen(false);
-    }
+    if (isMobileLayout()) setPanelOpen(false);
   };
 
   const applyManual = () => {
     const parsed = parseManualUrl(manualUrl);
     if (!parsed) return;
     setManualMode(true);
+    if (isMobileLayout()) setPanelOpen(false);
   };
 
   const toggleFs = async () => {
@@ -237,8 +252,160 @@ export default function TvCatalogView({
     if (next) pickChannel(next);
   };
 
+  const panel = (
+    <aside className="sr-tv1-panel" aria-label="Daftar channel">
+      <div className="sr-tv1-panel-head">
+        <div>
+          <h3>
+            <Search size={15} /> Cari channel
+          </h3>
+          <small>
+            {catalog.length.toLocaleString("id-ID")} channel · ketik atau pilih
+            kategori
+          </small>
+        </div>
+        <button
+          type="button"
+          className="btn small sr-tv1-panel-close"
+          aria-label="Tutup daftar"
+          onClick={() => setPanelOpen(false)}
+        >
+          <X size={14} />
+        </button>
+      </div>
+
+      <input
+        className="sr-tv-search"
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={`Min. ${MIN_QUERY} huruf, mis. CNN / RCTI`}
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="search"
+      />
+
+      <div className="sr-tv1-cats" role="list">
+        <button
+          type="button"
+          className={`sr-tv1-cat${!category ? " active" : ""}`}
+          onClick={() => setCategory("")}
+        >
+          Semua
+        </button>
+        {categories.map((c) => (
+          <button
+            key={c.name}
+            type="button"
+            className={`sr-tv1-cat${category === c.name ? " active" : ""}`}
+            onClick={() =>
+              setCategory((cur) => (cur === c.name ? "" : c.name))
+            }
+            title={`${c.count} channel`}
+          >
+            {c.name}
+            <span>{c.count.toLocaleString("id-ID")}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="sr-tv1-list" role="listbox">
+        {filtered.mode === "idle" ? (
+          <>
+            {recent.length > 0 ? (
+              <>
+                <div className="sr-tv1-list-label">Baru ditonton</div>
+                {recent.map((c) => (
+                  <button
+                    key={`r-${c.id}`}
+                    type="button"
+                    className={`sr-tv-list-item${
+                      !manualMode && selectedId === c.id ? " active" : ""
+                    }`}
+                    onClick={() => pickChannel(c)}
+                  >
+                    <span className="sr-tv-list-label">{c.label}</span>
+                    {c.group ? (
+                      <span className="sr-tv-list-group">{c.group}</span>
+                    ) : null}
+                  </button>
+                ))}
+              </>
+            ) : null}
+            <div className="sr-tv-list-empty">
+              Ketik nama channel (≥{MIN_QUERY} huruf) atau pilih kategori.
+              Hasil dibatasi {RESULT_LIMIT}.
+            </div>
+          </>
+        ) : filtered.list.length === 0 ? (
+          <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
+        ) : (
+          <>
+            <div className="sr-tv1-list-label">
+              {filtered.total.toLocaleString("id-ID")} cocok
+              {filtered.total > RESULT_LIMIT
+                ? ` · tampil ${RESULT_LIMIT} teratas`
+                : ""}
+            </div>
+            {filtered.list.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`sr-tv-list-item${
+                  !manualMode && selectedId === c.id ? " active" : ""
+                }`}
+                onClick={() => pickChannel(c)}
+              >
+                <span className="sr-tv-list-label">{c.label}</span>
+                {c.group ? (
+                  <span className="sr-tv-list-group">{c.group}</span>
+                ) : null}
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+
+      <div className="sr-tv1-manual">
+        <button
+          type="button"
+          className="sr-tv1-manual-toggle"
+          onClick={() => setManualOpen((v) => !v)}
+        >
+          {manualOpen ? "Sembunyikan URL manual" : "Tempel URL manual"}
+        </button>
+        {manualOpen ? (
+          <form
+            className="sr-tv-url-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              applyManual();
+            }}
+          >
+            <input
+              className="sr-tv-url"
+              type="url"
+              inputMode="url"
+              spellCheck={false}
+              placeholder="https://…/playlist.m3u8"
+              value={manualUrl}
+              onChange={(e) => setManualUrl(e.target.value)}
+            />
+            <button className="btn small" type="submit">
+              Pasang
+            </button>
+          </form>
+        ) : null}
+      </div>
+    </aside>
+  );
+
   return (
-    <div className={`card sr-tv-slot sr-tv1${panelOpen ? " panel-open" : ""}`}>
+    <div
+      className={`card sr-tv-slot sr-tv1${panelOpen ? " panel-open" : ""}${
+        panelOpen ? " sheet-open" : ""
+      }`}
+    >
       <div className="sr-tv1-stage">
         <div className="sr-tv1-frame">
           {isHlsOption(selected) && selected.hlsUrl ? (
@@ -248,18 +415,12 @@ export default function TvCatalogView({
               title={selected.label}
             />
           ) : (
-            <button
-              type="button"
-              className="sr-tv-poster"
-              onClick={() => {
-                /* already autoplay when hls */
-              }}
-            >
+            <button type="button" className="sr-tv-poster">
               <span className="sr-tv-play" aria-hidden>
                 <Play size={22} fill="currentColor" />
               </span>
               <span>{selected.label}</span>
-              <small>Pilih channel di panel kanan</small>
+              <small>Buka daftar channel untuk memilih</small>
             </button>
           )}
 
@@ -308,137 +469,22 @@ export default function TvCatalogView({
       </div>
 
       {panelOpen ? (
-        <aside className="sr-tv1-panel" aria-label="Daftar channel">
-          <div className="sr-tv1-panel-head">
-            <h3>
-              <Search size={15} /> Cari channel
-            </h3>
-            <small>
-              {catalog.length.toLocaleString("id-ID")} channel · ketik atau pilih
-              kategori
-            </small>
-          </div>
-
-          <input
-            className="sr-tv-search"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Minimal ${MIN_QUERY} huruf, mis. CNN / RCTI`}
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus
+        <>
+          <button
+            type="button"
+            className="sr-tv1-backdrop"
+            aria-label="Tutup daftar channel"
+            onClick={() => setPanelOpen(false)}
           />
-
-          <div className="sr-tv1-cats" role="list">
-            <button
-              type="button"
-              className={`sr-tv1-cat${!category ? " active" : ""}`}
-              onClick={() => setCategory("")}
-            >
-              Semua
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c.name}
-                type="button"
-                className={`sr-tv1-cat${category === c.name ? " active" : ""}`}
-                onClick={() =>
-                  setCategory((cur) => (cur === c.name ? "" : c.name))
-                }
-                title={`${c.count} channel`}
-              >
-                {c.name}
-                <span>{c.count.toLocaleString("id-ID")}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="sr-tv1-list" role="listbox">
-            {filtered.mode === "idle" ? (
-              <>
-                {recent.length > 0 ? (
-                  <>
-                    <div className="sr-tv1-list-label">Baru ditonton</div>
-                    {recent.map((c) => (
-                      <button
-                        key={`r-${c.id}`}
-                        type="button"
-                        className={`sr-tv-list-item${
-                          !manualMode && selectedId === c.id ? " active" : ""
-                        }`}
-                        onClick={() => pickChannel(c)}
-                      >
-                        <span className="sr-tv-list-label">{c.label}</span>
-                        {c.group ? (
-                          <span className="sr-tv-list-group">{c.group}</span>
-                        ) : null}
-                      </button>
-                    ))}
-                  </>
-                ) : null}
-                <div className="sr-tv-list-empty">
-                  Ketik nama channel (≥{MIN_QUERY} huruf) atau pilih kategori di
-                  atas. Hasil dibatasi {RESULT_LIMIT} agar tetap ringan.
-                </div>
-              </>
-            ) : filtered.list.length === 0 ? (
-              <div className="sr-tv-list-empty">Tidak ada channel cocok</div>
-            ) : (
-              <>
-                <div className="sr-tv1-list-label">
-                  {filtered.total.toLocaleString("id-ID")} cocok
-                  {filtered.total > RESULT_LIMIT
-                    ? ` · tampil ${RESULT_LIMIT} teratas`
-                    : ""}
-                </div>
-                {filtered.list.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`sr-tv-list-item${
-                      !manualMode && selectedId === c.id ? " active" : ""
-                    }`}
-                    onClick={() => pickChannel(c)}
-                  >
-                    <span className="sr-tv-list-label">{c.label}</span>
-                    {c.group ? (
-                      <span className="sr-tv-list-group">{c.group}</span>
-                    ) : null}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
-
-          <form
-            className="sr-tv-url-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              applyManual();
-            }}
-          >
-            <input
-              className="sr-tv-url"
-              type="url"
-              inputMode="url"
-              spellCheck={false}
-              placeholder="Atau tempel URL .m3u8"
-              value={manualUrl}
-              onChange={(e) => setManualUrl(e.target.value)}
-            />
-            <button className="btn small" type="submit">
-              Pasang
-            </button>
-          </form>
-        </aside>
+          {panel}
+        </>
       ) : (
         <button
           type="button"
           className="sr-tv1-fab"
           onClick={() => setPanelOpen(true)}
         >
-          <Expand size={16} /> Buka daftar channel
+          <Expand size={16} /> Pilih channel
         </button>
       )}
     </div>

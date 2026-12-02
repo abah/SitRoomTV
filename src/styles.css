@@ -502,10 +502,12 @@ body {
   background: transparent;
   color: var(--sr-text);
   text-align: left;
-  padding: 7px 10px;
+  padding: 10px 12px;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(34, 211, 238, 0.25);
 }
 
 .sr-tv-list-item:last-child {
@@ -676,8 +678,15 @@ body {
   gap: 8px;
   padding: 12px;
   border-left: 1px solid var(--sr-line);
-  background: rgba(2, 8, 18, 0.92);
+  background: rgba(2, 8, 18, 0.96);
   overflow: hidden;
+}
+
+.sr-tv1-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .sr-tv1-panel-head h3 {
@@ -695,12 +704,46 @@ body {
   font-size: 11px;
 }
 
+.sr-tv1-panel-close {
+  flex-shrink: 0;
+}
+
+.sr-tv1-backdrop {
+  display: none;
+}
+
+.sr-tv1-manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sr-tv1-manual-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--sr-muted);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
 .sr-tv1-cats {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
-  max-height: 88px;
-  overflow: auto;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.sr-tv1-cats .sr-tv1-cat {
+  flex: 0 0 auto;
 }
 
 .sr-tv1-cat {
@@ -773,14 +816,68 @@ body {
 }
 
 @media (max-width: 900px) {
+  /* Mobile: player full-bleed; channel list becomes a bottom sheet. */
+  .card.sr-tv-slot.sr-tv1,
   .card.sr-tv-slot.sr-tv1.panel-open {
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(42vh, 1fr) minmax(220px, 42vh);
+    grid-template-rows: minmax(0, 1fr);
+    position: relative;
+  }
+
+  .sr-tv1-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    border: 0;
+    background: rgba(2, 6, 23, 0.55);
+    cursor: pointer;
   }
 
   .sr-tv1-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9;
+    height: min(78dvh, 640px);
+    max-height: calc(100% - 48px);
     border-left: 0;
-    border-top: 1px solid var(--sr-line);
+    border-top: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 16px 16px 0 0;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+    box-shadow: 0 -12px 28px rgba(2, 6, 23, 0.45);
+    background: rgba(2, 8, 18, 0.98);
+  }
+
+  .sr-tv1-list {
+    flex: 1;
+    min-height: 180px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sr-tv-list-item {
+    min-height: 48px;
+    padding: 12px;
+    font-size: 14px;
+  }
+
+  .sr-tv1-chrome {
+    padding: 8px;
+  }
+
+  .sr-tv1-chrome-actions {
+    gap: 3px;
+  }
+
+  .sr-tv1-chrome-actions .btn {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+
+  .sr-tv1-fab {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    right: 12px;
   }
 }
 
@@ -1326,6 +1423,7 @@ body {
   .sr-app-bar {
     padding: 8px 8px 4px;
     gap: 8px;
+    flex-wrap: wrap;
   }
   .sr-app-main {
     padding: 2px 6px 6px;
@@ -1334,6 +1432,10 @@ body {
     gap: 8px;
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .sr-layout-nav {
+    flex-wrap: wrap;
   }
   .sr-layout-nav a {
     padding: 5px 10px;
