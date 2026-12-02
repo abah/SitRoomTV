@@ -2,8 +2,8 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Radio } from "lucide-react";
 import TvLiveWall from "./TvLiveWall";
+import TvCatalogView from "./TvCatalogView";
 import {
-  denflixDefaultSlotIds,
   loadDenflixCatalog,
   type DenflixChannel,
 } from "./denflixStreams";
@@ -68,7 +68,6 @@ function App() {
   }, []);
 
   useEffect(() => {
-    // Canonical URL: /tv (lama: /denflix)
     if (window.location.pathname.replace(/\/+$/, "") === "/denflix") {
       window.history.replaceState({}, "", "/tv");
     }
@@ -121,7 +120,7 @@ function App() {
             <p>
               {isTvCatalog
                 ? tvStatus === "ready"
-                  ? `${formatCount(tvCount)} kanal live`
+                  ? `1 layar · ${formatCount(tvCount)} channel`
                   : tvStatus === "loading"
                     ? "Memuat katalog TV…"
                     : tvStatus === "error"
@@ -174,18 +173,7 @@ function App() {
       <main className="sr-app-main">
         {isTvCatalog ? (
           tvStatus === "ready" && tvCount > 0 ? (
-            <TvLiveWall
-              key={`tv-${tvCount}`}
-              pageSize={8}
-              slotCount={8}
-              catalog={tvCatalog}
-              defaultIds={denflixDefaultSlotIds(tvCatalog, 8)}
-              storageKey="sitroom-tv-catalog-slots"
-              urlStorageKey="sitroom-tv-catalog-slot-urls"
-              title="TV Live"
-              subtitle={`${formatCount(tvCount)} channel · cari di menu layar`}
-              searchable
-            />
+            <TvCatalogView key={`tv-${tvCount}`} catalog={tvCatalog} />
           ) : (
             <div className="card sr-tv-slot sr-tv-catalog-status">
               <h3>TV Live</h3>
