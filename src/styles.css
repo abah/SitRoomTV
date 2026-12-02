@@ -540,7 +540,7 @@ body {
   font-size: 12px;
 }
 
-.sr-denflix-status {
+.sr-tv-catalog-status {
   display: grid;
   place-content: center;
   gap: 10px;
@@ -549,11 +549,11 @@ body {
   padding: 24px;
 }
 
-.sr-denflix-status h3 {
+.sr-tv-catalog-status h3 {
   margin: 0;
 }
 
-.sr-denflix-status p {
+.sr-tv-catalog-status p {
   margin: 0;
   color: var(--sr-muted);
 }

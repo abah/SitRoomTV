@@ -102,7 +102,7 @@ export default function TvLiveWall({
   defaultIds?: string[];
   storageKey?: string;
   urlStorageKey?: string;
-  /** Filter input untuk katalog besar (Denflix ribuan channel). */
+  /** Filter input untuk katalog besar (ribuan channel). */
   searchable?: boolean;
 }) {
   const wallFsRef = useRef<HTMLDivElement>(null);

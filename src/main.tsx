@@ -3,14 +3,13 @@ import { createRoot } from "react-dom/client";
 import { Radio } from "lucide-react";
 import TvLiveWall from "./TvLiveWall";
 import {
-  DENFLIX_SOURCE_PAGE,
   denflixDefaultSlotIds,
   loadDenflixCatalog,
   type DenflixChannel,
 } from "./denflixStreams";
 import "./styles.css";
 
-type AppView = "sitroom-8" | "sitroom-4" | "denflix";
+type AppView = "sitroom-8" | "sitroom-4" | "tv";
 
 function Clock() {
   const [now, setNow] = useState(() => new Date());
@@ -46,7 +45,7 @@ function Clock() {
 function currentView(): AppView {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === "/4") return "sitroom-4";
-  if (path === "/denflix") return "denflix";
+  if (path === "/tv" || path === "/denflix") return "tv";
   return "sitroom-8";
 }
 
@@ -56,11 +55,11 @@ function formatCount(n: number): string {
 
 function App() {
   const [view, setView] = useState<AppView>(currentView);
-  const [denflixCatalog, setDenflixCatalog] = useState<DenflixChannel[]>([]);
-  const [denflixStatus, setDenflixStatus] = useState<
-    "idle" | "loading" | "ready" | "error"
-  >("idle");
-  const [denflixError, setDenflixError] = useState("");
+  const [tvCatalog, setTvCatalog] = useState<DenflixChannel[]>([]);
+  const [tvStatus, setTvStatus] = useState<"idle" | "loading" | "ready" | "error">(
+    "idle",
+  );
+  const [tvError, setTvError] = useState("");
 
   useEffect(() => {
     const sync = () => setView(currentView());
@@ -69,41 +68,48 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (view !== "denflix") return;
-    if (denflixCatalog.length > 0) {
-      setDenflixStatus("ready");
+    // Canonical URL: /tv (lama: /denflix)
+    if (window.location.pathname.replace(/\/+$/, "") === "/denflix") {
+      window.history.replaceState({}, "", "/tv");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (view !== "tv") return;
+    if (tvCatalog.length > 0) {
+      setTvStatus("ready");
       return;
     }
     let cancelled = false;
-    setDenflixStatus("loading");
-    setDenflixError("");
+    setTvStatus("loading");
+    setTvError("");
     void loadDenflixCatalog()
       .then((list) => {
         if (cancelled) return;
-        setDenflixCatalog(list);
-        setDenflixStatus(list.length ? "ready" : "error");
-        if (!list.length) setDenflixError("Playlist Denflix kosong");
+        setTvCatalog(list);
+        setTvStatus(list.length ? "ready" : "error");
+        if (!list.length) setTvError("Playlist TV kosong");
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setDenflixStatus("error");
-        setDenflixError(
-          err instanceof Error ? err.message : "Gagal memuat katalog Denflix",
+        setTvStatus("error");
+        setTvError(
+          err instanceof Error ? err.message : "Gagal memuat katalog TV",
         );
       });
     return () => {
       cancelled = true;
     };
-  }, [view, denflixCatalog.length]);
+  }, [view, tvCatalog.length]);
 
   const go = (to: string, next: AppView) => {
     window.history.pushState({}, "", to);
     setView(next);
   };
 
-  const isDenflix = view === "denflix";
+  const isTvCatalog = view === "tv";
   const pageSize: 4 | 8 = view === "sitroom-4" ? 4 : 8;
-  const denflixCount = denflixCatalog.length;
+  const tvCount = tvCatalog.length;
 
   return (
     <div className="situroom-app">
@@ -111,16 +117,16 @@ function App() {
         <div className="sr-brand">
           <span className="sr-live-dot" aria-hidden />
           <div>
-            <h1>{isDenflix ? "SitRoom · Denflix" : "SitRoom TV"}</h1>
+            <h1>SitRoom TV</h1>
             <p>
-              {isDenflix
-                ? denflixStatus === "ready"
-                  ? `${formatCount(denflixCount)} kanal dari denflix.net/tv`
-                  : denflixStatus === "loading"
-                    ? "Memuat katalog Denflix…"
-                    : denflixStatus === "error"
-                      ? "Katalog Denflix gagal dimuat"
-                      : "Katalog Denflix"
+              {isTvCatalog
+                ? tvStatus === "ready"
+                  ? `${formatCount(tvCount)} kanal live`
+                  : tvStatus === "loading"
+                    ? "Memuat katalog TV…"
+                    : tvStatus === "error"
+                      ? "Katalog TV gagal dimuat"
+                      : "Katalog TV"
                 : `Situation Room · Monitoring ${pageSize} kanal live`}
             </p>
           </div>
@@ -148,14 +154,14 @@ function App() {
               4 TV
             </a>
             <a
-              href="/denflix"
-              className={view === "denflix" ? "active" : ""}
+              href="/tv"
+              className={view === "tv" ? "active" : ""}
               onClick={(e) => {
                 e.preventDefault();
-                go("/denflix", "denflix");
+                go("/tv", "tv");
               }}
             >
-              Denflix
+              TV
             </a>
           </nav>
           <span className="sr-live-badge">
@@ -166,33 +172,33 @@ function App() {
       </header>
 
       <main className="sr-app-main">
-        {isDenflix ? (
-          denflixStatus === "ready" && denflixCount > 0 ? (
+        {isTvCatalog ? (
+          tvStatus === "ready" && tvCount > 0 ? (
             <TvLiveWall
-              key={`denflix-${denflixCount}`}
+              key={`tv-${tvCount}`}
               pageSize={8}
               slotCount={8}
-              catalog={denflixCatalog}
-              defaultIds={denflixDefaultSlotIds(denflixCatalog, 8)}
-              storageKey="sitroom-denflix-slots-v2"
-              urlStorageKey="sitroom-denflix-slot-urls-v2"
-              title="Denflix TV Live"
-              subtitle={`${formatCount(denflixCount)} channel · cari di menu layar · sumber ${DENFLIX_SOURCE_PAGE.replace("https://", "")}`}
+              catalog={tvCatalog}
+              defaultIds={denflixDefaultSlotIds(tvCatalog, 8)}
+              storageKey="sitroom-tv-catalog-slots"
+              urlStorageKey="sitroom-tv-catalog-slot-urls"
+              title="TV Live"
+              subtitle={`${formatCount(tvCount)} channel · cari di menu layar`}
               searchable
             />
           ) : (
-            <div className="card sr-tv-slot sr-denflix-status">
-              <h3>Denflix TV Live</h3>
-              {denflixStatus === "loading" || denflixStatus === "idle" ? (
-                <p>Memuat {formatCount(4000)}+ channel dari playlist Denflix…</p>
+            <div className="card sr-tv-slot sr-tv-catalog-status">
+              <h3>TV Live</h3>
+              {tvStatus === "loading" || tvStatus === "idle" ? (
+                <p>Memuat {formatCount(4000)}+ channel…</p>
               ) : (
                 <>
                   <p>Gagal memuat katalog.</p>
-                  <small>{denflixError}</small>
+                  <small>{tvError}</small>
                   <button
                     className="btn"
                     type="button"
-                    onClick={() => setDenflixStatus("idle")}
+                    onClick={() => setTvStatus("idle")}
                   >
                     Coba lagi
                   </button>

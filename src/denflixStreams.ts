@@ -38,10 +38,6 @@ function normalizeChannel(raw: DenflixChannel): DenflixChannel | null {
     id: raw.id,
     label: raw.label,
     hlsUrl: raw.hlsUrl,
-    pageUrl:
-      typeof raw.pageUrl === "string" && raw.pageUrl
-        ? raw.pageUrl
-        : DENFLIX_SOURCE_PAGE,
   };
   if (typeof raw.group === "string" && raw.group) out.group = raw.group;
   if (Array.isArray(raw.altUrls) && raw.altUrls.length) {
@@ -55,7 +51,7 @@ function normalizeChannel(raw: DenflixChannel): DenflixChannel | null {
 export async function loadDenflixCatalog(): Promise<DenflixChannel[]> {
   const res = await fetch(DENFLIX_CHANNELS_ASSET, { cache: "no-cache" });
   if (!res.ok) {
-    throw new Error(`Denflix catalog HTTP ${res.status}`);
+    throw new Error(`TV catalog HTTP ${res.status}`);
   }
   const data = (await res.json()) as DenflixPayload;
   const list = Array.isArray(data.channels) ? data.channels : [];

@@ -22,7 +22,7 @@ export interface TvStreamOption {
   embedSrc?: string;
   /** Halaman resmi live. */
   pageUrl?: string;
-  /** Grup/kategori (mis. katalog Denflix). */
+  /** Grup/kategori (katalog TV besar). */
   group?: string;
   /** URL cadangan bila sumber utama gagal. */
   altUrls?: string[];

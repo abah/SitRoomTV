@@ -103,7 +103,6 @@ async function main() {
       id,
       label: c.name,
       hlsUrl: primary[0],
-      pageUrl: "https://denflix.net/tv",
     };
     if (c.group) item.group = c.group.replaceAll(";", " · ");
     if (primary.length > 1) item.altUrls = primary.slice(1, 4);
