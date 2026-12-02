@@ -69,6 +69,31 @@ function saveRecent(id: string) {
   }
 }
 
+function preferredDefaultId(catalog: DenflixChannel[]): string {
+  const prefer = [
+    /ahsan/i,
+    /metro/i,
+    /tvri/i,
+    /kompas/i,
+    /cnn/i,
+    /indonesia.*news/i,
+  ];
+  for (const re of prefer) {
+    const hit = catalog.find(
+      (c) =>
+        re.test(c.label) &&
+        /\.m3u8(\?|#|$)/i.test(c.hlsUrl ?? "") &&
+        /^https:/i.test(c.hlsUrl ?? ""),
+    );
+    if (hit) return hit.id;
+  }
+  const httpsM3u = catalog.find(
+    (c) =>
+      /\.m3u8(\?|#|$)/i.test(c.hlsUrl ?? "") && /^https:/i.test(c.hlsUrl ?? ""),
+  );
+  return httpsM3u?.id ?? catalog[0]?.id ?? CUSTOM_STREAM_ID;
+}
+
 function loadSelectedId(catalog: DenflixChannel[]): string {
   try {
     const id = localStorage.getItem(SELECTED_KEY);
@@ -76,7 +101,7 @@ function loadSelectedId(catalog: DenflixChannel[]): string {
   } catch {
     /* ignore */
   }
-  return catalog[0]?.id ?? CUSTOM_STREAM_ID;
+  return preferredDefaultId(catalog);
 }
 
 function categoryCounts(catalog: DenflixChannel[]): { name: string; count: number }[] {

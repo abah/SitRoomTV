@@ -162,20 +162,33 @@ function originFor(referer: string): string {
   }
 }
 
-function rewritePlaylist(body: string, playlistUrl: URL): string {
+function proxyMediaUrl(origin: string, mediaUrl: string): string {
+  return `${origin}/hls?u=${encodeURIComponent(mediaUrl)}`;
+}
+
+function rewritePlaylist(
+  body: string,
+  playlistUrl: URL,
+  requestOrigin: string,
+): string {
   return body
     .split(/\r?\n/)
     .map((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return line;
+      let next = line;
+      const trimmed = next.trim();
+      if (!trimmed) return next;
+      // Drop CODECS= so players can probe support themselves.
+      if (trimmed.startsWith("#EXT-X-STREAM-INF:")) {
+        next = next.replace(/,?CODECS="[^"]*"/gi, "");
+      }
       if (trimmed.startsWith("#")) {
-        return line.replace(/URI="([^"]+)"/g, (_m, uri: string) => {
+        return next.replace(/URI="([^"]+)"/g, (_m, uri: string) => {
           const abs = new URL(uri, playlistUrl).toString();
-          return `URI="/hls?u=${encodeURIComponent(abs)}"`;
+          return `URI="${proxyMediaUrl(requestOrigin, abs)}"`;
         });
       }
       const abs = new URL(trimmed, playlistUrl).toString();
-      return `/hls?u=${encodeURIComponent(abs)}`;
+      return proxyMediaUrl(requestOrigin, abs);
     })
     .join("\n");
 }
@@ -238,7 +251,8 @@ async function proxyHls(request: Request): Promise<Response> {
 
   if (isPlaylist) {
     const text = await upstream.text();
-    return new Response(rewritePlaylist(text, playlistBase), {
+    const requestOrigin = new URL(request.url).origin;
+    return new Response(rewritePlaylist(text, playlistBase, requestOrigin), {
       status: upstream.status,
       headers: {
         ...CORS,

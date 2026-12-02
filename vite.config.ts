@@ -146,6 +146,7 @@ function hlsDevProxy(): Plugin {
             res.setHeader("Cache-Control", "no-store");
             if (isPlaylist) {
               const text = await upstream.text();
+              const origin = "http://127.0.0.1:5173";
               const rewritten = text
                 .split(/\r?\n/)
                 .map((line) => {
@@ -154,11 +155,11 @@ function hlsDevProxy(): Plugin {
                   if (trimmed.startsWith("#")) {
                     return line.replace(/URI="([^"]+)"/g, (_m, uri: string) => {
                       const abs = new URL(uri, playlistBase).toString();
-                      return `URI="/hls?u=${encodeURIComponent(abs)}"`;
+                      return `URI="${origin}/hls?u=${encodeURIComponent(abs)}"`;
                     });
                   }
                   const abs = new URL(trimmed, playlistBase).toString();
-                  return `/hls?u=${encodeURIComponent(abs)}`;
+                  return `${origin}/hls?u=${encodeURIComponent(abs)}`;
                 })
                 .join("\n");
               res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
